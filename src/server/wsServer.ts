@@ -140,7 +140,7 @@ export class MdWebSocketServer implements WsBroadcaster {
     console.log(`[ws] Client connected: ${id} (total: ${this.clients.size})`);
 
     // Send a welcome message with the client's ID
-    const welcome: WsMessage = { channel: 'connected', payload: { clientId: id } };
+    const welcome: WsMessage = { channel: 'connected', payload: [{ clientId: id }] };
     ws.send(JSON.stringify(welcome));
 
     ws.on('message', (raw: RawData) => this.onMessage(id, raw));

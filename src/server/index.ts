@@ -29,6 +29,7 @@ import { registerWorkersIpc } from '../main/ipc/workers';
 import { registerHiveIpc } from '../main/ipc/hive';
 import { registerControlIpc } from '../main/ipc/control';
 import { RosterStore } from '../main/roster';
+import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn';
 import { createWebHost } from './webHost';
 import { registerAllRoutes, type RouteDeps } from './routes';
 
@@ -179,8 +180,10 @@ async function main(): Promise<void> {
       details: { type: 'api_error' }
     });
   });
+  let agentSpawner: ServerAgentSpawner | null = null;
   ptyManager.setExitHandler((id, exitCode, info) => {
-    ws.broadcast(`pty:exit:${id}`, info ?? { exitCode });
+    agentSpawner?.teardown(id);
+    // No broadcast here: PtyManager already sends pty:exit:<id> to the pty's owner (all tabs).
     scrollback.scheduleFree(id);
     observability.record({
       kind: exitCode && exitCode !== 0 ? 'error' : 'terminal',
@@ -290,6 +293,7 @@ async function main(): Promise<void> {
   // ─── 11. Register API routes & Shared IPC handlers ────────────────────
   const ptyToAgent = new Map<string, string>();
   const roster = new RosterStore(() => readConfig().harnessHome);
+  let lastFloorState: string | null = null;
   registerWorkersIpc(ipcRegistry, {
     hive,
     roster,
@@ -300,8 +304,14 @@ async function main(): Promise<void> {
     }),
     stopWorker: (workerId) => {
       const res = ptyManager.kill(workerId);
-      ptyToAgent.delete(workerId);
+      agentSpawner?.teardown(workerId);
       return res;
+    },
+    // Same dedupe as the desktop app: an unchanged floor state writes no log line.
+    onFloorState: (state) => {
+      if (state === lastFloorState) return false;
+      lastFloorState = state;
+      return true;
     }
   });
   registerControlIpc(ipcRegistry, { host, control });
@@ -322,23 +332,31 @@ async function main(): Promise<void> {
       });
     }
   });
+  // The real agent spawn path (src/core/spawnAgent.ts via src/server/agentSpawn.ts): CLI lookup,
+  // missing-CLI card, hive provisioning, hooks, model/resume flags — same as the desktop app.
+  agentSpawner = createServerAgentSpawner({
+    host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner
+  });
+  void agentSpawner.startBroker();
   registerPtyIpc(ipcRegistry, {
     ptyManager,
     hive,
     ptyToAgent,
-    spawnAgent: async (opts) => {
-      const res = ptyManager.spawn(opts, ptyOwner);
-      if (res.ok && opts.hive?.id) ptyToAgent.set(opts.id, opts.hive.id);
+    readRosterAgents: () => (roster.read()?.agents as Array<{ id: string; ptyId?: string }> | undefined) ?? [],
+    // Every terminal is owned by the broadcast owner: all tabs see it and scrollback captures it.
+    resolveOwner: () => ptyOwner,
+    spawnAgent: async (opts, owner) => {
+      const res = await agentSpawner!.spawn(opts, owner);
       observability.record({
         kind: res.ok ? 'terminal' : 'error',
         source: 'recorded',
-        agentId: opts.id,
-        summary: res.ok ? `Spawned terminal ${opts.id} (${opts.command})` : `Failed to spawn ${opts.id}: ${res.error}`,
-        details: { cwd: opts.cwd, command: opts.command, ok: res.ok, error: res.error }
+        agentId: opts.hive?.id ?? opts.id,
+        summary: res.ok ? `Spawned ${opts.hive?.id ?? opts.id} (${opts.command})` : `Failed to spawn ${opts.id}: ${res.error}`,
+        details: { ptyId: opts.id, cwd: opts.cwd, command: opts.command, ok: res.ok, error: res.ok ? undefined : res.error }
       });
       return res;
     },
-    onKillTeardown: (id) => { ptyToAgent.delete(id); }
+    onKillTeardown: (id) => { agentSpawner?.teardown(id); }
   });
   const deps: RouteDeps = {
     api, ws, ptyManager, ptyOwner, scrollback, hive, hookServer, memory, knowledge, db, telemetry, observability,
@@ -370,6 +388,7 @@ async function main(): Promise<void> {
   const shutdown = async () => {
     console.log('\n[shutdown] Stopping...');
     office?.stop();
+    agentSpawner?.stop();
     if (officeHiveRoot) releaseFloorLock(officeHiveRoot, floorMe);
     hookServer.stop();
     hookServer.stopHttp();
