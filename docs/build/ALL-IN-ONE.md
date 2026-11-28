@@ -116,8 +116,8 @@ docs/build/
 | A | Move the repo out of OneDrive | `01-setup-and-gates.md` §3 | **You** | Close VS Code first |
 | B | Hand-check steps 0–2 | `02-verify-steps-0-2.md` | Not done | A browser |
 | 3 | Agent engine on the server | `step-3-office-engine.md` | Done (reported) | — |
-| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Next (after B) | Step 3 |
-| 5 | Browser replacements | `step-5-browser-replacements.md` | — | Step 4 |
+| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | In progress (112 handlers left) | Step 3 |
+| 5 | Browser replacements | `step-5-browser-replacements.md` | In progress (picker done) | Step 4 |
 | 6 | Orchestration + observability | `step-6-orchestration-observability.md` | — | Step 4 (6.1 can start after step 3) |
 | 7 | Packaging + docs | `step-7-packaging.md` | — | Steps 4–6 |
 | QA | Full QA pass | `docs/build/qa-checklist.md` | — | After each step + before release |
@@ -320,8 +320,8 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
-| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4 done) | `4.4.4` all gates green | Moved `pty:*` (4.4.1), `workers:*` (4.4.2), `hive:*` (4.4.3), and `control:*` 9 channels (4.4.4); `NOT_YET_MOVED` down to 139. Next: 4.4.5 (`config:*`, `providerKey:*`, `customSecret:*`, `folder:*`). |
-| 5 | Browser replacements | Not started | — | |
+| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4, fs/git/tools, config:setAgentTokenCap done) | All gates green; server tests 31/31 | `NOT_YET_MOVED` 112 (largest: integrations 10, config 10, slack 8, pty CLI-setup 7, kg 7, codex 6). Server spawn path is real (createSpawnAgent). Next: CLI setup `pty:*` + `codex:*` (4.4.6), then config/providerKey/customSecret (4.4.5). |
+| 5 | Browser replacements | In progress | Picker verified in headless Edge | Done: folder picker (`web:listFolders`), openExternal (https only), notifications, login item/close/sleep/voice answered, `platformKind`, reveal (OS file manager), trash refused. Left: uploads (`pathForFile`, attach, clipboard image, hire import, kg files), UI guards for hidden controls. |
 | 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
 | 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
 
@@ -420,6 +420,11 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 | D9 | 2026-11-28 | Don't launch Electron dev against the default profile | User has the desktop app (0.5.10) installed; dev run could touch the real office and start agents | Agent |
 | D10 | 2026-11-28 | The server refuses a hive change while an office runs (409 / `ok:false`, "stop the server, then choose") instead of hot-swapping | Desktop app never switches in place (it relaunches); a live router must not start working on another folder | Agent |
 | D11 | 2026-11-28 | The server takes the same `<hive>/.floor-lock` as the desktop app (identity = server data dir); refuses a held hive, starts unguarded on an I/O error (same rule as desktop) | One floor per hive, or the two apps steal each other's agents | Agent |
+| D12 | 2026-11-28 | WS wire rule: every event payload is the listener's argument array (`broadcast(ch, v)` sends `[v]`, `broadcastArgs(ch, args)`) | Before, a one-argument event whose value was an array reached listeners spread into N arguments | Agent (review) |
+| D13 | 2026-11-28 | RPC args: top-level `undefined` survives (`src/core/rpcWire.ts` sentinel), real `null` untouched | Electron IPC keeps undefined; shared handlers depend on it (clearing a token cap) | Agent |
+| D14 | 2026-11-28 | Web: `fs:trash` refused (no OS trash in plain Node); never fall back to a permanent delete | The handler's own rule: delete means trash | Agent |
+| D15 | 2026-11-28 | Web spawn path: Codex project-folder hold REFUSES (desktop message) until codex:* approvals move; no codex remote daemons; keep-awake not managed; broker has records+secrets only | Never load unapproved `.codex` hooks/MCP silently | Agent |
+| D16 | 2026-11-28 | `config:changed` broadcasts and config replies to the browser are always redacted (`redactConfig`); PATCH strips `has*` flags | Broadcasts carried raw Slack tokens / webhook secret before | Agent (review) |
 
 ---
 
@@ -445,6 +450,29 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+#### 2026-11-28 — review of Gemini's step 4 work + core browser flow
+Reviewed:    Gemini's uncommitted 4.1–4.3, 4.5, 4.4.1–4.4.4. Verified the preload move is verbatim (type-only
+             diffs), every moved handler's optional deps are wired in Electron, gates green.
+Fixed:       (1) WS array ambiguity (D12). (2) `floor:state` lost its "unchanged → no log line" dedupe and
+             ran writeFleetSnapshot before the log — restored (`afterFloorState`). (3) duplicate
+             `pty:exit` broadcast on the server. (4) raw secrets in `config:changed` broadcasts (D16).
+             Accepted: `terminal:openAtFolder` now works on Windows/Linux (was macOS-only `open`).
+Done:        Real server spawn path (`src/server/agentSpawn.ts` → `createSpawnAgent`, D15); all terminals
+             owned by the broadcast owner (all tabs + scrollback). `src/main/ipc/files.ts` (fs 11, git 14,
+             tools:status) verbatim + injected shell calls (D14). `src/main/ipc/config.ts`
+             (`config:setAgentTokenCap` — had no handler in the desktop app either). Browser folder
+             picker + desktop-only overrides (step 5 part). RPC undefined args (D13).
+Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new) | test:server ✓ 31/31 | build ✓ |
+             build:web ✓. Headless Edge: app boots to onboarding with a clean console; folder picker
+             lists, navigates by typed path, returns `{ok,path}`, Escape cancels, no leftover dialog.
+Not verified:Electron launch (D9/B-ENV-4). Completing onboarding in the browser (it would start Michael
+             with the installed Claude Code on the user's subscription — needs the user's OK).
+Next:        4.4.6 — CLI install/sign-in `pty:*` (7) + `codex:*` (6): their state lives in the spawn
+             path, so on the server they belong in `src/server/agentSpawn.ts`'s maps. Then 4.4.5 rest.
+Watch out:   `hive:textSearch` has no handler anywhere (upstream). Workers list is empty on the server
+             (no ephemeral-worker watcher yet). `hive:wake*` are "not wired" on the server (no agent
+             sleep there yet, so agents don't sleep).
 
 #### 2026-11-28 — step 4.4.4 session — control:* IPC
 Done:        Created `src/main/ipc/control.ts` (`registerControlIpc`) with all 9 `control:*` channels
@@ -795,7 +823,7 @@ git log --oneline -10 ; git diff --stat HEAD~1
 ## Repo map — where things are (read this instead of scanning)
 
 > **Generated by `tools/gen-repo-map.cjs` — do not edit.** Regenerate: `npm run docs:map`.
-> Generated 2026-11-28 at commit `6e7a552`.
+> Generated 2026-11-28 at commit `b30d925`.
 > Line numbers drift as code changes — confirm with a search before editing.
 
 ### 1. Source directories
@@ -983,7 +1011,7 @@ Find a method: `Select-String src/preload/index.ts -Pattern "^\s+<methodName>\s*
 ### 10. Tests
 
 - 116 unit test files: `test/*.test.cjs` (gate: `npm run test:baseline`). Find tests for a module: `Select-String test/*.cjs -Pattern "<module>" -List`.
-- 6 server test files: `test/server-agent-spawn.test.mjs`, `test/server-api.test.mjs`, `test/server-hive.test.mjs`, `test/server-pty.test.mjs`, `test/server-security.test.mjs`, `test/server-files-config.test.mjs` (`npm run test:server`, filter with `MD_TEST_FILTER`).
+- 6 server test files: `test/server-agent-spawn.test.mjs`, `test/server-api.test.mjs`, `test/server-files-config.test.mjs`, `test/server-hive.test.mjs`, `test/server-pty.test.mjs`, `test/server-security.test.mjs` (`npm run test:server`, filter with `MD_TEST_FILTER`).
 
 ---
 
