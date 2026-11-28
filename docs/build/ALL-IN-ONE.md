@@ -116,10 +116,10 @@ docs/build/
 | A | Move the repo out of OneDrive | `01-setup-and-gates.md` §3 | **You** | Close VS Code first |
 | B | Hand-check steps 0–2 | `02-verify-steps-0-2.md` | Not done | A browser |
 | 3 | Agent engine on the server | `step-3-office-engine.md` | Done (reported) | — |
-| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | In progress (112 handlers left) | Step 3 |
-| 5 | Browser replacements | `step-5-browser-replacements.md` | In progress (picker done) | Step 4 |
-| 6 | Orchestration + observability | `step-6-orchestration-observability.md` | — | Step 4 (6.1 can start after step 3) |
-| 7 | Packaging + docs | `step-7-packaging.md` | — | Steps 4–6 |
+| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Mostly done (28 left: Slack/webhooks/Telegram & co.) | Step 3 |
+| 5 | Browser replacements | `step-5-browser-replacements.md` | Partly done (uploads left) | Step 4 |
+| 6 | Orchestration + observability | `step-6-orchestration-observability.md` | Done | — |
+| 7 | Packaging + docs | `step-7-packaging.md` | Web app done (`npm run start:web`); 7.1 dual-ABI left | — |
 | QA | Full QA pass | `docs/build/qa-checklist.md` | — | After each step + before release |
 
 **One step (or sub-step) per LLM session.** Small, finished pieces beat one huge half-done change.
@@ -320,10 +320,10 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
-| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4, fs/git/tools, config:setAgentTokenCap, 4.4.6 wired) | All gates green; server tests 31/31 | CLI setup and Codex approval now use shared registrars on Electron and server. Missing-CLI state and Codex approval list RPCs verified; interactive Codex hold/approve and CLI install remain unverified. Next: 4.4.5 config/providerKey/customSecret. |
-| 5 | Browser replacements | In progress | Picker verified in headless Edge | Done: folder picker (`web:listFolders`), openExternal (https only), notifications, login item/close/sleep/voice answered, `platformKind`, reveal (OS file manager), trash refused. Left: uploads (`pathForFile`, attach, clipboard image, hire import, kg files), UI guards for hidden controls. |
-| 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
-| 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
+| 4 | Shared IPC contract | Mostly done | All gates green; server tests 52/52 | 28 channels left, all in one area: Slack (8), webhooks (11), trigger history (3), Telegram, voice, file drop, clipboard image, `app:resetAll`, `hive:textSearch` (no handler anywhere — upstream). Everything else is shared by both apps or classified Electron-only with a reason. |
+| 5 | Browser replacements | Partly done | Picker + overrides verified in headless Edge | Done: folder picker, openExternal (https), notifications, login item/close/sleep/voice answered, reveal, trash refused, platformKind. Left: uploads (`pathForFile` is synchronous in the renderer — needs renderer changes), hiding desktop-only controls in web mode. |
+| 6 | Orchestration / observability | Done (verified) | `orchestration.test.cjs` 5/5, restart test | Real task card (6.1), approvals enforced via Ask me (6.2, D6), observability persisted + scrubbed (6.3). |
+| 7 | Packaging and docs | Done for the web app | `server-static` 6/6; headless Edge on `start:web` | `npm run start:web` serves UI + API on one port, cookie auth. Not done: 7.1 dual-ABI native modules (B-ENV-4) — the desktop app still cannot launch from this checkout without a rebuild. |
 
 Status values: Not started · In progress · Done (reported) · Done (verified) · Blocked.
 "Verified" means the exit gate **and** the matching QA checklist sections passed and were recorded.
@@ -425,6 +425,10 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 | D14 | 2026-11-28 | Web: `fs:trash` refused (no OS trash in plain Node); never fall back to a permanent delete | The handler's own rule: delete means trash | Agent |
 | D15 | 2026-11-28 | Web spawn path: Codex project-folder hold REFUSES (desktop message) until codex:* approvals move; no codex remote daemons; keep-awake not managed; broker has records+secrets only | Never load unapproved `.codex` hooks/MCP silently | Agent |
 | D16 | 2026-11-28 | `config:changed` broadcasts and config replies to the browser are always redacted (`redactConfig`); PATCH strips `has*` flags | Broadcasts carried raw Slack tokens / webhook secret before | Agent (review) |
+| D17 | 2026-11-28 | No `failed` task status: a failed task is `blocked` with a note (step 6.1 default; no schema change) | Avoids changing the desktop app's task format | Agent (step-6 default) |
+| D18 | 2026-11-28 | One settings-save body for both apps (`src/main/configUpdate.ts`); the server allows the FIRST home (onboarding) and refuses switching (D10) | The server rejected onboarding's own save; nothing started the office after onboarding | Agent (review) |
+| D19 | 2026-11-28 | Observability table created on first use by the server only (no migration) | Never change the desktop app's database (rule 11) | Agent |
+| D20 | 2026-11-28 | Production web app runs the server through tsx (no bundle); served on one port; token only in an HttpOnly SameSite=Strict cookie | Simplest reliable path for a from-source local app | Agent |
 
 ---
 
@@ -450,6 +454,30 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+#### 2026-11-28 — review of the other agent's 4.4.5/4.4.6 + finish session
+Reviewed:    4.4.6 (agentSetup/codex registrars + adapters) and 4.4.5 (config/providerKey/customSecret/
+             folder:state). Desktop bodies moved verbatim; server adapters redact config and refuse
+             changeHome while running. Gates were green.
+Fixed:       (1) Browser ONBOARDING was broken — the wizard saves the first harnessHome through
+             config:update, which the server rejected, and nothing started the office (D18; covered by
+             test/server-onboarding.test.mjs on a fresh server). (2) Server Codex hold ignored this run's
+             OKs, kept stale holds, logged differently — aligned with the desktop app. (3) A shared-body
+             refactor briefly broke test/telemetry-funnel.test.cjs (it reads index.ts) — the funnel event
+             stays in index.ts via an afterWrite hook; test untouched.
+Done:        src/main/ipc/data.ts (35 handlers), src/main/ipc/integrations.ts (10), shared context-
+             trigger sanitiser; 9 channels classified Electron-only with reasons. Step 6 (6.1–6.3).
+             Step 7 web packaging: `npm run start:web`, static serving + cookie auth, README section.
+Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new; 811/919) | test:server ✓ 52/52 |
+             build ✓ | build:web ✓ | check:links ✓. Headless Edge on the real `start:web`: loads, token not
+             in URL and not readable by JS, WS + REST authenticate by cookie, config redacted, clean console.
+Not verified:Completing onboarding with a real engine in the browser (would start Michael on the user's
+             Claude subscription — needs the user's OK). Electron launch (B-ENV-4).
+Left:        Slack/webhooks/Telegram/trigger history (22 channels, inbound servers); voice; file drop;
+             clipboard image; app:resetAll; uploads (renderer change); server schedulers (missions,
+             context timers, ephemeral workers, agent sleep/wake); dual-ABI native modules (7.1).
+Watch out:   Server schedulers are absent: scheduled missions do not fire and context timers are not
+             armed in the browser version (README says so).
 
 #### 2026-11-28 — CLI setup and Codex approvals — step 4.4.6
 Done:        Added `src/main/ipc/codex.ts` and `src/main/ipc/agentSetup.ts`; both Electron and the
@@ -840,7 +868,7 @@ git log --oneline -10 ; git diff --stat HEAD~1
 ## Repo map — where things are (read this instead of scanning)
 
 > **Generated by `tools/gen-repo-map.cjs` — do not edit.** Regenerate: `npm run docs:map`.
-> Generated 2026-11-28 at commit `6444d42`.
+> Generated 2026-11-28 at commit `30232a5`.
 > Line numbers drift as code changes — confirm with a search before editing.
 
 ### 1. Source directories
