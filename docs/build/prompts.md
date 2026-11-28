@@ -1,6 +1,6 @@
 # Prompts — copy, fill in the `<…>`, paste into any LLM
 
-Always attach (or paste) `docs/build/00-project-brief.md` and `docs/WEB_PORT_PROGRESS.md` first.
+Always attach (or paste) `docs/build/00-project-brief.md` and `docs/build/progress.md` first.
 
 ---
 
@@ -9,7 +9,7 @@ Always attach (or paste) `docs/build/00-project-brief.md` and `docs/WEB_PORT_PRO
 ```
 You are working on the Munder Difflin web port. I've attached:
 - 00-project-brief.md (project context and hard rules — follow them exactly)
-- WEB_PORT_PROGRESS.md (current status and the last handoff note)
+- progress.md (current status and the last handoff note)
 - <step file, e.g. step-3-office-engine.md>
 - 01-setup-and-gates.md (commands and the gates every step must pass)
 
@@ -20,7 +20,7 @@ Do only sub-step <n.m> from the step file. Before writing code:
 
 Then implement it, run all gates in 01-setup-and-gates.md §4 (or give me the exact commands and
 wait for the output), and finish with the report format from the brief. Update
-WEB_PORT_PROGRESS.md (status, decisions, handoff note).
+progress.md (status, decisions, handoff note).
 
 If something in the step file is wrong or out of date, stop and tell me instead of guessing.
 ```
@@ -28,8 +28,8 @@ If something in the step file is wrong or out of date, stop and tell me instead 
 ## 2. Continue after a break / new session
 
 ```
-Continue the Munder Difflin web port. Attached: 00-project-brief.md, WEB_PORT_PROGRESS.md,
-<step file>. Read the latest handoff note in WEB_PORT_PROGRESS.md §6. Check the repo state
+Continue the Munder Difflin web port. Attached: 00-project-brief.md, progress.md,
+<step file>. Read the latest handoff note in progress.md §6. Check the repo state
 (`git status`, `git log --oneline -5`) and tell me:
 - what the last session finished,
 - anything half-done or uncommitted,
@@ -60,7 +60,7 @@ Check, and cite file:line for each finding:
 4. Silent failures: anything returning undefined/empty instead of an error?
 5. Channel names identical to Electron?
 6. Tests: do they test the real behaviour? any test edited to pass?
-7. Was WEB_PORT_PROGRESS.md updated accurately?
+7. Was progress.md updated accurately?
 
 List only real problems, most severe first, each with a concrete failure scenario. Say "no
 issues found" if there are none. Don't rewrite the code.
@@ -69,7 +69,7 @@ issues found" if there are none. Don't rewrite the code.
 ## 5. QA run
 
 ```
-Act as QA for the Munder Difflin web port. Attached: WEB_QA_CHECKLIST.md and WEB_PORT_PROGRESS.md.
+Act as QA for the Munder Difflin web port. Attached: qa-checklist.md and progress.md.
 Steps completed: <list>. Test mode: <web-dev | web-prod | electron>.
 
 Go through every checklist item whose Step is completed. For each: what you did, what happened,
@@ -93,10 +93,10 @@ Wait for my OK before changing files.
 ## 7. End of session handoff
 
 ```
-We're stopping here. Update WEB_PORT_PROGRESS.md:
+We're stopping here. Update progress.md:
 - §1 status table for this step,
 - §3 known failures if anything changed,
 - §4 any decision made this session,
 - §6 a new handoff note at the top using the template (Done / Verified / Not verified / Next / Watch out).
-Commit with message `web: step <n.m> <summary>` (or give me the commands). Then show me the note.
+Run `npm run docs:bundle`, then commit with message `web: step <n.m> <summary>` (or give me the commands). Then show me the note.
 ```

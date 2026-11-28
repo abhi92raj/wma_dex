@@ -1,6 +1,6 @@
 # Web Port — QA Feature Checklist
 
-Companion to [WEB_PORT_PLAN.md](./WEB_PORT_PLAN.md). Use this to test the browser version
+Companion to [review-and-architecture.md](./review-and-architecture.md). Use this to test the browser version
 against the desktop (Electron) app after each plan step and before any release.
 
 ## How to use

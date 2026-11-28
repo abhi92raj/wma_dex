@@ -6,13 +6,13 @@ without breaking the Electron build.
 
 ## Read first, every session
 
-1. [docs/WEB_PORT_PROGRESS.md](docs/WEB_PORT_PROGRESS.md) — where things stand, known failures,
+1. [docs/build/progress.md](docs/build/progress.md) — where things stand, known failures,
    decisions already made, the last handoff note. **Start here.**
 2. [BUILD.md](BUILD.md) — master guide and order of work; then the step file you're on in
    [docs/build/](docs/build/) (self-contained instructions, the source of truth) and
    [docs/build/00-project-brief.md](docs/build/00-project-brief.md) (same rules as this file, for other LLMs).
-3. [docs/WEB_QA_CHECKLIST.md](docs/WEB_QA_CHECKLIST.md) — what "working" means, per feature.
-4. [docs/WEB_PORT_PLAN.md](docs/WEB_PORT_PLAN.md) — original review and architecture (background).
+3. [docs/build/qa-checklist.md](docs/build/qa-checklist.md) — what "working" means, per feature.
+4. [docs/build/review-and-architecture.md](docs/build/review-and-architecture.md) — original review and architecture (background).
 4. Background only when needed: `docs/ARCHITECTURE.md`, `HIVE.md`, `SPEC.md`, `DESIGN.md`.
 
 ## Hard rules
@@ -54,7 +54,7 @@ without breaking the Electron build.
 | Electron app | `npm run dev` |
 
 **Installing packages:** never run a plain `npm install` — its postinstall rebuilds `node-pty` for
-Electron and breaks the web server. Follow `docs/WEB_PORT_PROGRESS.md` §2a, and always use
+Electron and breaks the web server. Follow `docs/build/progress.md` §2a, and always use
 `--save`/`--save-dev`.
 
 **Don't launch the Electron app** (`npm run dev`) against the default profile: the user has the
@@ -79,7 +79,7 @@ Stop servers you started when you're done.
 1. Exit gate in the plan passes; paste the actual command output summary in the progress log.
 2. A test covers the new behaviour (server tests go in `test/server-*.test.mjs`).
 3. Relevant QA checklist items tried by hand, results noted.
-4. Progress log updated: status table, any new decision, any new known failure, handoff note.
+4. Progress log updated: status table, any new decision, any new known failure, handoff note. Then `npm run docs:bundle`.
 5. Committed (once git is available) with message `web: step <n.m> <summary>`.
 
 ## Reporting

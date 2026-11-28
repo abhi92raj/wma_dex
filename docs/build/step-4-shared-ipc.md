@@ -24,7 +24,7 @@ the server an `ipcMain`-compatible registry over WebSocket, and move handler gro
    called by Electron main (with ipcMain) AND the server (with IpcRegistry)
 ```
 
-**Files to give an LLM:** `00-project-brief.md`, `WEB_PORT_PROGRESS.md`, this file,
+**Files to give an LLM:** `00-project-brief.md`, `progress.md`, this file,
 `01-setup-and-gates.md`. Source: `src/preload/index.ts`, `src/renderer/src/api/client.ts`,
 `src/server/wsServer.ts`, `src/server/index.ts`, `src/main/office/startOffice.ts` (from step 3), and
 for each sub-task the handler block in `src/main/index.ts` (find with
@@ -164,7 +164,7 @@ desktop handler does.
 - [ ] Browser console: no "unknown method" errors on Settings, Add agent, Command Center, file editor,
       git panel (except Electron-only items for step 5).
 - [ ] QA checklist §3, §5–§7, §9–§13 tried; results recorded.
-- [ ] `WEB_PORT_PROGRESS.md` updated after **every** sub-task.
+- [ ] `progress.md` updated after **every** sub-task.
 
 ## Traps
 

@@ -7,7 +7,7 @@ control registry work.
 **Today:** the server opens the hive but never starts it. All start-up logic lives inside
 `src/main/index.ts` (Electron only), so in the browser nothing moves.
 
-**Files to give an LLM:** `00-project-brief.md`, `WEB_PORT_PROGRESS.md`, this file,
+**Files to give an LLM:** `00-project-brief.md`, `progress.md`, this file,
 `01-setup-and-gates.md`. Source it must read: `src/main/index.ts` (the line ranges below),
 `src/server/index.ts`, `src/core/host.ts`, `src/main/electronHost.ts`, `src/server/webHost.ts`.
 
@@ -126,7 +126,7 @@ Many UI parts will still be blank — that's step 4. Only the engine is in scope
 - [ ] All gates pass (`01-setup-and-gates.md` §4).
 - [ ] `test/server-hive.test.mjs` passes.
 - [ ] Manual check above done and written in the handoff note.
-- [ ] `WEB_PORT_PROGRESS.md` updated: step 3 status, any `OfficeHost` methods added (list them), handoff.
+- [ ] `progress.md` updated: step 3 status, any `OfficeHost` methods added (list them), handoff.
 - [ ] Committed on `web/step-3`.
 
 ## Traps

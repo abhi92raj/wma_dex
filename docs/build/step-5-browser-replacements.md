@@ -5,7 +5,7 @@ controls, updater…) either work in the browser in a sensible way, or are clean
 
 **Prerequisite:** step 4 done; the coverage test's `ELECTRON_ONLY` list is the to-do list for this step.
 
-**Files to give an LLM:** `00-project-brief.md`, `WEB_PORT_PROGRESS.md`, this file,
+**Files to give an LLM:** `00-project-brief.md`, `progress.md`, this file,
 `01-setup-and-gates.md`. Source: `src/preload/cthApi.ts`, `src/renderer/src/api/client.ts`,
 `test/ipc-coverage.test.cjs`, and renderer components that call each method (find with
 `Select-String -Path src\renderer\src -Recurse -Pattern "cth\.<method>"`).
@@ -60,7 +60,7 @@ Center, file editor, git panel.
 - [ ] All gates pass (plus `npm run build:web`).
 - [ ] Tests above pass.
 - [ ] QA checklist §14 passes; results recorded.
-- [ ] `WEB_PORT_PROGRESS.md` updated.
+- [ ] `progress.md` updated.
 
 ## Traps
 

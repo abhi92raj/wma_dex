@@ -3,8 +3,8 @@
 Reviewed: 2026-11-28
 Audience: the coding agent continuing the Electron → browser port of Munder Difflin.
 Read the whole file before editing anything. Work the steps in order; each one has an exit gate.
-Status, known failures, decisions and handoff notes live in [WEB_PORT_PROGRESS.md](./WEB_PORT_PROGRESS.md).
-Agent rules live in [CLAUDE.md](../CLAUDE.md).
+Status, known failures, decisions and handoff notes live in [progress.md](./progress.md).
+Agent rules live in [CLAUDE.md](../../CLAUDE.md).
 
 ---
 
@@ -93,7 +93,7 @@ Fixed: `broadcastOwner().isDestroyed()` returns `false` and `ScrollbackBuffer` (
 
 ### Environment gaps
 
-Moved to [WEB_PORT_PROGRESS.md](./WEB_PORT_PROGRESS.md) §2 (status lives there, not here).
+Moved to [progress.md](./progress.md) §2 (status lives there, not here).
 
 ### Minor
 
@@ -137,19 +137,19 @@ Rules:
 
 ## 5. Detailed steps
 
-Moved to **[docs/build/](./build/)** — one self-contained file per step, written so any LLM can follow it.
-Start with [BUILD.md](../BUILD.md). Those files are the source of truth for instructions; this file keeps the
+Moved to **[docs/build/](./)** — one self-contained file per step, written so any LLM can follow it.
+Start with [BUILD.md](../../BUILD.md). Those files are the source of truth for instructions; this file keeps the
 original review (findings and architecture) for background.
 
 | Step | File |
 |---|---|
-| Setup + gates | [01-setup-and-gates.md](./build/01-setup-and-gates.md) |
-| Verify 0–2 | [02-verify-steps-0-2.md](./build/02-verify-steps-0-2.md) |
-| 3 | [step-3-office-engine.md](./build/step-3-office-engine.md) |
-| 4 | [step-4-shared-ipc.md](./build/step-4-shared-ipc.md) |
-| 5 | [step-5-browser-replacements.md](./build/step-5-browser-replacements.md) |
-| 6 | [step-6-orchestration-observability.md](./build/step-6-orchestration-observability.md) |
-| 7 | [step-7-packaging.md](./build/step-7-packaging.md) |
+| Setup + gates | [01-setup-and-gates.md](./01-setup-and-gates.md) |
+| Verify 0–2 | [02-verify-steps-0-2.md](./02-verify-steps-0-2.md) |
+| 3 | [step-3-office-engine.md](./step-3-office-engine.md) |
+| 4 | [step-4-shared-ipc.md](./step-4-shared-ipc.md) |
+| 5 | [step-5-browser-replacements.md](./step-5-browser-replacements.md) |
+| 6 | [step-6-orchestration-observability.md](./step-6-orchestration-observability.md) |
+| 7 | [step-7-packaging.md](./step-7-packaging.md) |
 
 ---
 
@@ -170,7 +170,7 @@ original review (findings and architecture) for background.
 
 ## 7. Questions for the user
 
-Answered 2026-11-28 (details in WEB_PORT_PROGRESS.md §4):
+Answered 2026-11-28 (details in progress.md §4):
 
 1. ~~Local only or remote?~~ **This computer only** (D4).
 2. ~~Shared or separate data dir?~~ **Separate** (D5). Step 3 must not touch the desktop app's data.

@@ -69,8 +69,8 @@ keeps working unchanged.**
 10. **One step / sub-step at a time.** Don't do work from later steps.
 11. **Ask the user before**: changing `HiveTask`'s schema, deleting files you didn't create,
     adding dependencies with native code, anything that affects the desktop app's data.
-12. **Finish every session by updating `docs/WEB_PORT_PROGRESS.md`** (status, decisions, known
-    failures, handoff note).
+12. **Finish every session by updating `docs/build/progress.md`** (status, decisions, known
+    failures, handoff note), then run `npm run docs:bundle` to refresh `docs/build/ALL-IN-ONE.md`.
 
 ## Commands
 

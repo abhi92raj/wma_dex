@@ -6,7 +6,7 @@ history survives a restart.
 
 **Can start:** 6.1 and 6.3 after step 3. 6.2 after step 4.4.3 (hive handlers moved).
 
-**Files to give an LLM:** `00-project-brief.md`, `WEB_PORT_PROGRESS.md`, this file,
+**Files to give an LLM:** `00-project-brief.md`, `progress.md`, this file,
 `01-setup-and-gates.md`. Source: `src/server/orchestration.ts`, `src/server/observability.ts`,
 `src/server/routes.ts` (task + orchestration routes), `src/main/hive.ts` (`HiveTask` ~line 195,
 `patchTask` ~line 3352), `src/main/db.ts` (`PersistStore`),
@@ -98,4 +98,4 @@ Use the existing "Ask me" flow; don't build a second approval UI.
 - [ ] All gates pass; new tests pass.
 - [ ] QA checklist §8 passes on a real temp hive; results recorded.
 - [ ] Decision about `failed` status recorded.
-- [ ] `WEB_PORT_PROGRESS.md` updated.
+- [ ] `progress.md` updated.

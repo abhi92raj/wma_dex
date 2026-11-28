@@ -44,7 +44,7 @@ if (update) {
   const sorted = [...failures].sort();
   writeFileSync(
     BASELINE,
-    `# Known failing unit tests (see docs/WEB_PORT_PROGRESS.md §3). Regenerate with\n` +
+    `# Known failing unit tests (see docs/build/progress.md §3). Regenerate with\n` +
       `# node tools/check-test-baseline.cjs --update — only when a change is intended and reviewed.\n` +
       sorted.join('\n') + '\n',
     'utf8'

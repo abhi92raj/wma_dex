@@ -5,7 +5,7 @@
 
 **Prerequisite:** steps 4–6 done.
 
-**Files to give an LLM:** `00-project-brief.md`, `WEB_PORT_PROGRESS.md`, this file,
+**Files to give an LLM:** `00-project-brief.md`, `progress.md`, this file,
 `01-setup-and-gates.md`. Source: `package.json`, `vite.web.config.ts`, `tsconfig.server.json`,
 `src/server/index.ts`, `src/server/httpApi.ts`, `src/server/security.ts`, `src/server/serverPaths.ts`,
 `src/main/db.ts`, `src/main/pty.ts` (how `node-pty` is loaded), `tools/run-server-tests.cjs`,
@@ -83,4 +83,4 @@ breaks the web server.
       → app works in the browser end to end.
 - [ ] `npm run build` and an Electron launch with a temp profile both work from the same checkout.
 - [ ] All gates pass; QA checklist §15 (desktop regression), §16 (packaging), §17 (cross-browser) pass.
-- [ ] `WEB_PORT_PROGRESS.md`: every step "Done (verified)".
+- [ ] `progress.md`: every step "Done (verified)".

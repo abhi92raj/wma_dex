@@ -53,9 +53,9 @@ Invoke-RestMethod -Method Post http://127.0.0.1:3001/api/pty/spawn -Headers $h -
 
 ## 4. Record
 
-Add to `docs/WEB_PORT_PROGRESS.md`:
+Add to `docs/build/progress.md`:
 - §1 table: steps 1 and 2 → "Done (verified)" if all pass.
 - §6 handoff note with the results table (S1–S9, T1–T5) and any failures.
-- Also tick the matching items in `docs/WEB_QA_CHECKLIST.md` §1 and §5 for your test-run record.
+- Also tick the matching items in `docs/build/qa-checklist.md` §1 and §5 for your test-run record.
 
 Any failure → don't start step 3; fix it first (it's a step 1/2 bug).

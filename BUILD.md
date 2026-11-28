@@ -4,9 +4,12 @@ This is the **master guide**. It tells you (the person running the build) what t
 order, and how to hand each piece of work to an AI coding assistant (Claude, ChatGPT/Codex,
 Gemini, Cursor, Copilot, or any other LLM).
 
-All detailed instructions live in [`docs/build/`](docs/build/). Each file there is
-**self-contained**: you can give an LLM that one file plus the project brief, and it has
-everything it needs.
+**Everything** for the web build lives in one folder, [`docs/build/`](docs/build/): the brief,
+setup, step instructions, prompts, live progress log, QA checklist and the original review. Each
+file is **self-contained**: give an LLM that one file plus the project brief and it has what it needs.
+
+Prefer a single file? [`docs/build/ALL-IN-ONE.md`](docs/build/ALL-IN-ONE.md) contains all of them
+in order — upload that one file to any LLM (see §7).
 
 ---
 
@@ -30,22 +33,40 @@ Decisions already made (don't re-open them):
 
 ## 2. The files
 
-| File | What it is | Give it to an LLM? |
-|---|---|---|
-| **BUILD.md** (this file) | Master guide and order of work | Optional |
-| [`docs/build/00-project-brief.md`](docs/build/00-project-brief.md) | Project context, architecture, hard rules, commands. **Always include this.** | **Always** |
-| [`docs/build/01-setup-and-gates.md`](docs/build/01-setup-and-gates.md) | Machine setup, safe package installs, the checks every step must pass | With any step, or on a new machine |
-| [`docs/build/02-verify-steps-0-2.md`](docs/build/02-verify-steps-0-2.md) | Hand-check the finished security + terminal work | Task |
-| [`docs/build/step-3-office-engine.md`](docs/build/step-3-office-engine.md) | Run the agent engine on the server | Task |
-| [`docs/build/step-4-shared-ipc.md`](docs/build/step-4-shared-ipc.md) | Make every desktop feature callable from the browser | Task (split into 12 sub-tasks) |
-| [`docs/build/step-5-browser-replacements.md`](docs/build/step-5-browser-replacements.md) | Browser versions of desktop-only features (folder picker, uploads…) | Task |
-| [`docs/build/step-6-orchestration-observability.md`](docs/build/step-6-orchestration-observability.md) | Fix and finish the orchestration + observability features | Task |
-| [`docs/build/step-7-packaging.md`](docs/build/step-7-packaging.md) | One-command production build and docs | Task |
-| [`docs/build/prompts.md`](docs/build/prompts.md) | Copy-paste prompts: start a step, continue, review, QA, handoff | You |
-| [`docs/WEB_PORT_PROGRESS.md`](docs/WEB_PORT_PROGRESS.md) | **Live status**: what's done, known failures, decisions, handoff notes | **Always** (so the LLM knows where things stand) |
-| [`docs/WEB_QA_CHECKLIST.md`](docs/WEB_QA_CHECKLIST.md) | Feature-by-feature test checklist | For QA runs |
-| [`docs/WEB_PORT_PLAN.md`](docs/WEB_PORT_PLAN.md) | Original review: findings and background | Reference only |
-| [`CLAUDE.md`](CLAUDE.md) | Same rules as the project brief, auto-loaded by Claude Code | Automatic for Claude Code |
+```
+BUILD.md                                   ← you are here (master guide)
+CLAUDE.md                                  ← same rules as the brief; auto-loaded by Claude Code (must stay in the root)
+docs/build/
+  00-project-brief.md                      ← ALWAYS give to the LLM
+  01-setup-and-gates.md
+  02-verify-steps-0-2.md
+  step-3-office-engine.md
+  step-4-shared-ipc.md
+  step-5-browser-replacements.md
+  step-6-orchestration-observability.md
+  step-7-packaging.md
+  prompts.md
+  progress.md                              ← live status; ALWAYS give to the LLM
+  qa-checklist.md
+  review-and-architecture.md
+  ALL-IN-ONE.md                            ← generated: every file above in one document
+```
+
+| Group | File | What it is | Give it to an LLM? |
+|---|---|---|---|
+| **Always** | [00-project-brief.md](docs/build/00-project-brief.md) | Context, architecture, decisions, hard rules, commands, report format | Every session |
+| | [progress.md](docs/build/progress.md) | **Live status**: steps done, environment blockers, known failures, decisions, handoff notes | Every session |
+| **Setup** | [01-setup-and-gates.md](docs/build/01-setup-and-gates.md) | Requirements, safe package installs, moving out of OneDrive, the 5 gates, manual run, git habits | When it runs commands |
+| **Steps** | [02-verify-steps-0-2.md](docs/build/02-verify-steps-0-2.md) | Hand-check the finished security + terminal work | Task |
+| | [step-3-office-engine.md](docs/build/step-3-office-engine.md) | Run the agent engine on the server | Task |
+| | [step-4-shared-ipc.md](docs/build/step-4-shared-ipc.md) | Every desktop feature callable from the browser | Task (12 sub-tasks) |
+| | [step-5-browser-replacements.md](docs/build/step-5-browser-replacements.md) | Folder picker, uploads, links, notifications, hidden desktop controls | Task |
+| | [step-6-orchestration-observability.md](docs/build/step-6-orchestration-observability.md) | Fix + finish orchestration and observability | Task |
+| | [step-7-packaging.md](docs/build/step-7-packaging.md) | Native modules, one-port production build, README | Task |
+| **Use** | [prompts.md](docs/build/prompts.md) | Copy-paste prompts: start, continue, chat-only, review, QA, debug, handoff | You paste these |
+| **Test** | [qa-checklist.md](docs/build/qa-checklist.md) | ~190 feature checks with expected results, per step | QA runs |
+| **Background** | [review-and-architecture.md](docs/build/review-and-architecture.md) | Original review: findings, measured gaps, target architecture | Reference only |
+| **Bundle** | [ALL-IN-ONE.md](docs/build/ALL-IN-ONE.md) | Generated single file with all of the above | When one upload is easier |
 
 ---
 
@@ -61,7 +82,7 @@ Decisions already made (don't re-open them):
 | 5 | Browser replacements | `step-5-browser-replacements.md` | — | Step 4 |
 | 6 | Orchestration + observability | `step-6-orchestration-observability.md` | — | Step 4 (6.1 can start after step 3) |
 | 7 | Packaging + docs | `step-7-packaging.md` | — | Steps 4–6 |
-| QA | Full QA pass | `docs/WEB_QA_CHECKLIST.md` | — | After each step + before release |
+| QA | Full QA pass | `docs/build/qa-checklist.md` | — | After each step + before release |
 
 **One step (or sub-step) per LLM session.** Small, finished pieces beat one huge half-done change.
 
@@ -69,13 +90,13 @@ Decisions already made (don't re-open them):
 
 ## 4. How to run one step with any LLM
 
-1. **Check status.** Open `docs/WEB_PORT_PROGRESS.md`; find the next step and read the last
+1. **Check status.** Open `docs/build/progress.md`; find the next step and read the last
    handoff note.
 2. **Make a checkpoint.** In a terminal in the repo: `git status` (should be clean), then
    `git switch -c web/step-<n>` (a branch per step makes it easy to throw work away).
 3. **Give the LLM these files** (attach or paste, in this order):
    1. `docs/build/00-project-brief.md`
-   2. `docs/WEB_PORT_PROGRESS.md`
+   2. `docs/build/progress.md`
    3. the step file (e.g. `docs/build/step-3-office-engine.md`)
    4. `docs/build/01-setup-and-gates.md` (if the LLM will run commands)
 4. **Paste the "Start a step" prompt** from `docs/build/prompts.md`.
@@ -85,7 +106,7 @@ Decisions already made (don't re-open them):
    "done" without them.
 7. **Review**: optionally give a *different* LLM the "Review a step" prompt with the diff
    (`git diff main`).
-8. **Record**: make sure `docs/WEB_PORT_PROGRESS.md` has the status update and handoff note.
+8. **Record**: make sure `docs/build/progress.md` has the status update and handoff note.
 9. **Merge**: `git switch main; git merge web/step-<n>`.
 
 If a step goes wrong: `git switch main; git branch -D web/step-<n>` and start again.
@@ -105,7 +126,7 @@ Full list in `00-project-brief.md`. The non-negotiables:
 6. **Never log or return secrets.**
 7. **Ask the user** before schema changes, deleting files it didn't create, or anything touching
    the desktop app's data.
-8. **Always update `docs/WEB_PORT_PROGRESS.md`** at the end of a session.
+8. **Always update `docs/build/progress.md`** at the end of a session.
 
 ---
 
@@ -113,7 +134,20 @@ Full list in `00-project-brief.md`. The non-negotiables:
 
 - [ ] Every gate in `01-setup-and-gates.md` §4 passes.
 - [ ] `npm run start:web` on a fresh clone serves the app in the browser on one port.
-- [ ] All sections of `docs/WEB_QA_CHECKLIST.md` pass in Chrome and Edge (Firefox nice to have).
+- [ ] All sections of `docs/build/qa-checklist.md` pass in Chrome and Edge (Firefox nice to have).
 - [ ] Desktop regression section (QA §15) passes.
 - [ ] README has a "Run in the browser" section.
-- [ ] `docs/WEB_PORT_PROGRESS.md` shows every step "Done (verified)".
+- [ ] `docs/build/progress.md` shows every step "Done (verified)".
+
+---
+
+## 7. The single-file bundle (`ALL-IN-ONE.md`)
+
+`docs/build/ALL-IN-ONE.md` is **generated** from this file and every file in `docs/build/`, in
+reading order, with a table of contents. Use it when an LLM takes one upload more easily than many
+files (ChatGPT/Gemini web, a project knowledge base, etc.).
+
+- **Regenerate it** after any doc changes, and always after `progress.md` is updated:
+  `npm run docs:bundle`
+- **Never edit it by hand** — edit the source file, then regenerate.
+- It's large; for a single step, the brief + progress + that step's file is cheaper and sharper.

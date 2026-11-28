@@ -1,6 +1,6 @@
 # Web Port — Progress Log
 
-The single place for **status**. The plan ([WEB_PORT_PLAN.md](./WEB_PORT_PLAN.md)) holds
+The single place for **status**. The plan ([review-and-architecture.md](./review-and-architecture.md)) holds
 instructions only; don't write status into it. Update this file at the end of every work session.
 
 ---

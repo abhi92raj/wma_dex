@@ -32,7 +32,8 @@
     "dist:win": "npm run build && electron-builder --win",
     "dist:linux": "npm run build && electron-builder --linux",
     "test:baseline": "node tools/check-test-baseline.cjs",
-    "test:baseline:update": "node tools/check-test-baseline.cjs --update"
+    "test:baseline:update": "node tools/check-test-baseline.cjs --update",
+    "docs:bundle": "node tools/bundle-build-docs.cjs"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
