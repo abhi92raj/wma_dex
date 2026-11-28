@@ -23,6 +23,12 @@ import { isLoopbackHost } from './security';
 
 import { HttpApi } from './httpApi';
 import { MdWebSocketServer } from './wsServer';
+import { IpcRegistry } from './ipcRegistry';
+import { registerPtyIpc } from '../main/ipc/pty';
+import { registerWorkersIpc } from '../main/ipc/workers';
+import { registerHiveIpc } from '../main/ipc/hive';
+import { registerControlIpc } from '../main/ipc/control';
+import { RosterStore } from '../main/roster';
 import { createWebHost } from './webHost';
 import { registerAllRoutes, type RouteDeps } from './routes';
 
@@ -76,6 +82,7 @@ async function main(): Promise<void> {
 
   const httpServer = await api.listen(API_PORT, API_HOST);
   ws.attach(httpServer, { apiToken, port: API_PORT });
+  const ipcRegistry = new IpcRegistry(ws);
 
   // ─── 4. Web host (replaces electronHost) ──────────────────────────────
   const host = createWebHost({
@@ -280,7 +287,59 @@ async function main(): Promise<void> {
     await hookServer.startHttp();
   }
 
-  // ─── 11. Register API routes ──────────────────────────────────────────
+  // ─── 11. Register API routes & Shared IPC handlers ────────────────────
+  const ptyToAgent = new Map<string, string>();
+  const roster = new RosterStore(() => readConfig().harnessHome);
+  registerWorkersIpc(ipcRegistry, {
+    hive,
+    roster,
+    listWorkers: () => ({
+      live: [],
+      preserved: [],
+      maxWorkers: Math.max(1, readConfig().maxConcurrentWorkers ?? 4)
+    }),
+    stopWorker: (workerId) => {
+      const res = ptyManager.kill(workerId);
+      ptyToAgent.delete(workerId);
+      return res;
+    }
+  });
+  registerControlIpc(ipcRegistry, { host, control });
+  registerHiveIpc(ipcRegistry, {
+    hive,
+    memory,
+    telemetry,
+    hookServer,
+    breaker,
+    onSend: (msg, sender) => {
+      if (sender !== 'human') return;
+      observability.record({
+        kind: 'communication',
+        source: 'recorded',
+        agentId: msg.from,
+        summary: `${msg.from} -> ${msg.to}: ${msg.subject}`,
+        details: { id: msg.id, from: msg.from, to: msg.to, act: msg.act, subject: msg.subject }
+      });
+    }
+  });
+  registerPtyIpc(ipcRegistry, {
+    ptyManager,
+    hive,
+    ptyToAgent,
+    spawnAgent: async (opts) => {
+      const res = ptyManager.spawn(opts, ptyOwner);
+      if (res.ok && opts.hive?.id) ptyToAgent.set(opts.id, opts.hive.id);
+      observability.record({
+        kind: res.ok ? 'terminal' : 'error',
+        source: 'recorded',
+        agentId: opts.id,
+        summary: res.ok ? `Spawned terminal ${opts.id} (${opts.command})` : `Failed to spawn ${opts.id}: ${res.error}`,
+        details: { cwd: opts.cwd, command: opts.command, ok: res.ok, error: res.error }
+      });
+      return res;
+    },
+    onKillTeardown: (id) => { ptyToAgent.delete(id); }
+  });
   const deps: RouteDeps = {
     api, ws, ptyManager, ptyOwner, scrollback, hive, hookServer, memory, knowledge, db, telemetry, observability,
     onHarnessHomeReady: () => { ensureOfficeStarted(); },

@@ -5,15 +5,17 @@
  * so this module is a no-op.
  *
  * When running in a standalone browser (Vite dev server on :3000 or built static bundle),
- * this module installs `window.cth` backed by:
- *   - REST calls to `/api/*`
- *   - WebSocket event streaming & RPC on `/ws` (with automatic reconnect)
- *   - Safe no-op/browser fallbacks for Electron-window-only methods
+ * this module installs `window.cth` using `buildCthApi(transport)` backed by:
+ *   - WebSocket RPC & event streaming on `/ws` (queued during reconnect, 60s RPC timeout)
+ *   - REST overrides for existing `/api/*` endpoints + browser-safe window/clipboard stubs
  */
+import { buildCthApi, type CthTransport } from '../../../preload/cthApi';
 
 type Listener = (...args: any[]) => void;
+type RawListener = (event: unknown, ...args: any[]) => void;
 
 const TOKEN_STORAGE_KEY = 'md_api_token';
+const RPC_TIMEOUT_MS = 60_000;
 
 function resolveApiToken(): string | null {
   if (typeof window === 'undefined') return null;
@@ -36,8 +38,9 @@ const API_TOKEN = resolveApiToken();
 
 class WebSocketBridge {
   private ws: WebSocket | null = null;
-  private listeners = new Map<string, Set<Listener>>();
-  private pending = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+  private rawListeners = new Map<string, Set<RawListener>>();
+  private pending = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private queued: string[] = [];
   private nextId = 1;
   private reconnectDelay = 500;
   private closed = false;
@@ -56,7 +59,10 @@ class WebSocketBridge {
 
     ws.onopen = () => {
       this.reconnectDelay = 500;
-      this.emitLocal('ws:connected', { url });
+      while (this.queued.length > 0 && ws.readyState === WebSocket.OPEN) {
+        ws.send(this.queued.shift()!);
+      }
+      this.emitLocal('ws:connected', [{ url }]);
     };
 
     ws.onmessage = (ev) => {
@@ -70,6 +76,7 @@ class WebSocketBridge {
       if (msg.id && this.pending.has(msg.id)) {
         const p = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
+        clearTimeout(p.timer);
         if (msg.error) p.reject(new Error(msg.error));
         else p.resolve(msg.result);
         return;
@@ -94,39 +101,58 @@ class WebSocketBridge {
   }
 
   private emitLocal(channel: string, payload: any): void {
-    const set = this.listeners.get(channel);
+    const set = this.rawListeners.get(channel);
     if (!set) return;
+    const args = Array.isArray(payload) ? payload : payload === undefined ? [] : [payload];
     for (const fn of set) {
       try {
-        if (Array.isArray(payload)) fn(...payload);
-        else fn(payload);
+        fn({}, ...args);
       } catch (err) {
         console.error(`[ws-client] listener error on ${channel}:`, err);
       }
     }
   }
 
-  on(channel: string, cb: Listener): () => void {
-    let set = this.listeners.get(channel);
+  onRaw(channel: string, listener: RawListener): void {
+    let set = this.rawListeners.get(channel);
     if (!set) {
       set = new Set();
-      this.listeners.set(channel, set);
+      this.rawListeners.set(channel, set);
     }
-    set.add(cb);
-    return () => {
-      set!.delete(cb);
-      if (set!.size === 0) this.listeners.delete(channel);
-    };
+    set.add(listener);
   }
 
-  async rpc(method: string, params?: unknown): Promise<any> {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      throw new Error(`WebSocket not connected for RPC: ${method}`);
-    }
+  offRaw(channel: string, listener: RawListener): void {
+    const set = this.rawListeners.get(channel);
+    if (!set) return;
+    set.delete(listener);
+    if (set.size === 0) this.rawListeners.delete(channel);
+  }
+
+  on(channel: string, cb: Listener): () => void {
+    const wrapper: RawListener = (_evt, ...args) => cb(...args);
+    this.onRaw(channel, wrapper);
+    return () => this.offRaw(channel, wrapper);
+  }
+
+  rpc(method: string, params: unknown[] = []): Promise<any> {
     const id = `req-${this.nextId++}`;
+    const frame = JSON.stringify({ id, method, params });
+
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      this.ws!.send(JSON.stringify({ id, method, params }));
+      const timer = setTimeout(() => {
+        if (this.pending.delete(id)) {
+          reject(new Error(`RPC timeout (${method})`));
+        }
+      }, RPC_TIMEOUT_MS);
+
+      this.pending.set(id, { resolve, reject, timer });
+
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send(frame);
+      } else {
+        this.queued.push(frame);
+      }
     });
   }
 }
@@ -155,8 +181,23 @@ function installWebBridge(): void {
   if ((window as any).cth) return; // Electron preload already installed
 
   const ws = new WebSocketBridge();
+  const platform = navigator.userAgent.includes('Win')
+    ? 'win32'
+    : navigator.userAgent.includes('Mac')
+      ? 'darwin'
+      : 'linux';
 
-  const knownMethods: Record<string, any> = {
+  const transport: CthTransport = {
+    invoke: (channel, ...args) => ws.rpc(channel, args),
+    send: (channel, ...args) => { void ws.rpc(channel, args).catch(() => undefined); },
+    sendSync: () => undefined,
+    on: (channel, l) => ws.onRaw(channel, l),
+    off: (channel, l) => ws.offRaw(channel, l),
+    pathForFile: () => '',
+    platform
+  };
+
+  const webOverrides: Record<string, any> = {
     // ── Config ──
     getConfig: () => apiFetch('/api/config'),
     updateConfig: (p: any) => patch('/api/config', p).then(() => apiFetch('/api/config')),
@@ -164,13 +205,7 @@ function installWebBridge(): void {
     folderState: (path: string) => post('/api/config/folder-state', { path }),
     onConfigChanged: (cb: Listener) => ws.on('config:changed', cb),
 
-    // ── PTY / Terminal ──
-    listPtys: () => apiFetch('/api/pty/list'),
-    spawnPty: (opts: any) => post('/api/pty/spawn', opts),
-    writePty: (id: string, data: string) => post('/api/pty/write', { id, data }),
-    resizePty: (id: string, cols: number, rows: number) => post('/api/pty/resize', { id, cols, rows }),
-    redrawPty: (id: string) => post('/api/pty/redraw', { id }),
-    killPty: (id: string) => post('/api/pty/kill', { id }),
+    // ── PTY / Terminal (RPC via registerPtyIpc; keep scrollback-aware onPtyData + onPtyExit) ──
     onPtyData: (id: string, cb: (data: string) => void) => {
       let active = true;
       const unsub = ws.on(`pty:data:${id}`, cb);
@@ -186,33 +221,9 @@ function installWebBridge(): void {
     },
     onPtyExit: (id: string, cb: (info: any) => void) => ws.on(`pty:exit:${id}`, cb),
 
-    // ── Hive ──
-    hiveRegistry: () => apiFetch('/api/hive/registry'),
-    hiveTasks: () => apiFetch('/api/hive/tasks'),
-    hiveTasksSince: (_since: string) =>
-      apiFetch('/api/hive/tasks').then((tasks) => ({ stamp: String(Date.now()), tasks })),
-    hiveTasksArchive: async () => ({ tasks: [] }),
-    hiveBoard: () => apiFetch('/api/hive/board'),
-    hiveLog: (limit = 200) => apiFetch(`/api/hive/log?limit=${limit}`),
-    hiveInbox: (agentId: string) => apiFetch(`/api/hive/messages/${encodeURIComponent(agentId)}`),
-    hiveMemory: (agentId: string) => apiFetch(`/api/hive/memory/${encodeURIComponent(agentId)}`),
-    hiveTicketPrefix: async () => 'MD',
-    hiveSend: (msg: any, from?: string) =>
-      post('/api/hive/dispatch', { text: msg?.body ?? '', to: msg?.to, subject: msg?.subject, from }).then((message) => ({ ok: true, message })),
-    hiveAddTask: (task: any) => post('/api/hive/task', task).then((ok) => ({ ok: !!ok })),
-    hivePatchTask: (id: string, p: any) => patch(`/api/hive/task/${encodeURIComponent(id)}`, p).then((ok) => ({ ok: !!ok })),
-    hiveDeleteTask: (id: string) => apiFetch(`/api/hive/task/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    hivePatchAgentRole: (id: string, role: string) => post(`/api/hive/agent/${encodeURIComponent(id)}/role`, { role }),
-    hiveRenameAgent: (id: string, name: string) => post(`/api/hive/agent/${encodeURIComponent(id)}/rename`, { name }),
-    hiveSetAgentHold: (id: string, hold: boolean) => post(`/api/hive/agent/${encodeURIComponent(id)}/hold`, { hold }),
-    dispatch: (text: string, to?: string) => post('/api/hive/dispatch', { text, to }),
-    createTask: (task: any) => post('/api/hive/task', task),
-    updateTask: (taskId: string, p: any) => patch(`/api/hive/task/${encodeURIComponent(taskId)}`, p),
-
     // ── Memory & Knowledge ──
     memoryStatus: () => apiFetch('/api/memory/status'),
     searchMemory: (query: string, wing?: string) => post('/api/memory/search', { query, wing }),
-    memorySearch: (query: string, limit?: number) => post('/api/memory/search', { query, limit }),
     kgStatus: () => apiFetch('/api/knowledge/status'),
     knowledgeStatus: () => apiFetch('/api/knowledge/status'),
     knowledgeSearch: (query: string, limit?: number) => post('/api/knowledge/search', { query, limit }),
@@ -264,20 +275,14 @@ function installWebBridge(): void {
       apiFetch(`/api/db/command-history?${req?.agentId ? `agentId=${encodeURIComponent(req.agentId)}&` : ''}limit=${req?.limit ?? 50}`).then((rows) => ({ rows, hasMore: false })),
     historyAdd: (entry: { agentId: string; cwd?: string; text: string }) =>
       post('/api/db/command-history', entry),
-    listCommandHistory: (agentId?: string, limit = 50) =>
-      apiFetch(`/api/db/command-history?${agentId ? `agentId=${encodeURIComponent(agentId)}&` : ''}limit=${limit}`),
-    addCommandHistory: (agentId: string, cwd: string | null, text: string) =>
-      post('/api/db/command-history', { agentId, cwd, text }),
 
-    // ── App / Platform / Window Chrome ──
-    platform: navigator.userAgent.includes('Win') ? 'win32' : navigator.userAgent.includes('Mac') ? 'darwin' : 'linux',
+    // ── Browser-safe window/UI overrides for Electron-only APIs ──
+    platform,
     appInfo: () => apiFetch('/api/version').then((v) => ({ version: v.version ?? '0.6.0', changelog: '' })),
     windowChrome: {
       popupMenu: async () => ({ ok: false }),
       setControls: async () => ({ ok: false })
     },
-
-    // ── Browser-safe window/UI stubs for Electron-only APIs ──
     getWindowVisibility: async () => ({ hidden: document.hidden }),
     onWindowVisibility: (cb: (v: { hidden: boolean }) => void) => {
       const handler = () => cb({ hidden: document.hidden });
@@ -303,28 +308,8 @@ function installWebBridge(): void {
     trackMessageSent: async () => undefined
   };
 
-  const proxy = new Proxy(knownMethods, {
-    get(target, prop: string) {
-      if (prop in target) return target[prop];
-      // Event listener convention: onXxx(cb) or onXxx(id, cb)
-      if (prop.startsWith('on') && prop.length > 2) {
-        return (...args: any[]) => {
-          const cb = typeof args[args.length - 1] === 'function' ? args[args.length - 1] : null;
-          if (!cb) return () => undefined;
-          const channel = prop.slice(2, 3).toLowerCase() + prop.slice(3);
-          return ws.on(channel, cb);
-        };
-      }
-      // Fallback: async no-op / warning so UI doesn't crash on unimplemented IPC methods yet
-      return async (..._args: any[]) => {
-        console.debug(`[web-bridge] unmapped cth.${prop} called`);
-        return undefined;
-      };
-    }
-  });
-
-  (window as any).cth = proxy;
-  console.info('[web-bridge] Browser API client installed on window.cth');
+  (window as any).cth = { ...buildCthApi(transport), ...webOverrides };
+  console.info('[web-bridge] Browser CthTransport installed on window.cth (no Proxy)');
 }
 
 installWebBridge();

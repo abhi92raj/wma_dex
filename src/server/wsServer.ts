@@ -11,7 +11,8 @@
  *   - Breaker state changes (breaker:changed)
  *   - Notifications (notify)
  *
- * Messages are JSON-encoded: { channel: string, payload: any }
+ * Messages are JSON-encoded: { channel: string, payload: unknown[] } — payload is ALWAYS the
+ * listener's argument array (see broadcast / broadcastArgs).
  */
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
 import type { Server as HttpServer, IncomingMessage } from 'node:http';
@@ -43,8 +44,13 @@ export interface WsResponse {
 
 /** Broadcast interface that the host and hook server use to push events. */
 export interface WsBroadcaster {
-  /** Send a message to all connected clients. Returns true if any client received it. */
+  /**
+   * Send ONE event argument to all clients. Wire rule: every event payload is the listener's
+   * argument array, so this sends `[payload]` — a payload that is itself an array stays one argument.
+   */
   broadcast(channel: string, payload: unknown): boolean;
+  /** Send an event whose listener takes several arguments (sent as-is as the argument array). */
+  broadcastArgs(channel: string, args: unknown[]): boolean;
   /** Send a message to a specific client (by connection id). */
   send(clientId: string, channel: string, payload: unknown): boolean;
   /** Number of connected clients. */
@@ -57,7 +63,7 @@ class WsClientOwner implements PtyOwner {
 
   send(channel: string, ...args: any[]): void {
     if (this.ws.readyState !== WebSocket.OPEN) return;
-    const msg: WsMessage = { channel, payload: args.length === 1 ? args[0] : args };
+    const msg: WsMessage = { channel, payload: args };
     try { this.ws.send(JSON.stringify(msg)); } catch { /* client gone */ }
   }
 
@@ -71,8 +77,7 @@ class WsHookSink implements HookSink {
   constructor(private server: MdWebSocketServer) {}
 
   send(channel: string, ...args: unknown[]): void {
-    const payload = args.length === 1 ? args[0] : args;
-    this.server.broadcast(channel, payload);
+    this.server.broadcastArgs(channel, args);
   }
 }
 
@@ -121,6 +126,11 @@ export class MdWebSocketServer implements WsBroadcaster {
   /** Register an RPC handler for a method name. */
   handle(method: string, handler: (params: unknown, clientId: string) => Promise<unknown>): void {
     this.handlers.set(method, handler);
+  }
+
+  /** Unregister an RPC handler for a method name. */
+  removeHandler(method: string): void {
+    this.handlers.delete(method);
   }
 
   private onConnection(ws: WebSocket): void {
@@ -175,8 +185,12 @@ export class MdWebSocketServer implements WsBroadcaster {
   // ─── WsBroadcaster implementation ─────────────────────────────────────
 
   broadcast(channel: string, payload: unknown): boolean {
+    return this.broadcastArgs(channel, [payload]);
+  }
+
+  broadcastArgs(channel: string, args: unknown[]): boolean {
     if (this.clients.size === 0) return false;
-    const msg = JSON.stringify({ channel, payload } as WsMessage);
+    const msg = JSON.stringify({ channel, payload: args } as WsMessage);
     let sent = false;
     for (const [, { ws }] of this.clients) {
       if (ws.readyState === WebSocket.OPEN) {
@@ -189,7 +203,7 @@ export class MdWebSocketServer implements WsBroadcaster {
   send(clientId: string, channel: string, payload: unknown): boolean {
     const client = this.clients.get(clientId);
     if (!client || client.ws.readyState !== WebSocket.OPEN) return false;
-    const msg = JSON.stringify({ channel, payload } as WsMessage);
+    const msg = JSON.stringify({ channel, payload: [payload] } as WsMessage);
     try { client.ws.send(msg); return true; } catch { return false; }
   }
 
@@ -209,7 +223,7 @@ export class MdWebSocketServer implements WsBroadcaster {
     return {
       send: (channel: string, ...args: any[]) => {
         onSend?.(channel, ...args);
-        this.broadcast(channel, args.length === 1 ? args[0] : args);
+        this.broadcastArgs(channel, args);
       },
       isDestroyed: () => false
     };

@@ -23,5 +23,5 @@
       "vite/client": [".tools/node_modules/vite/client.d.ts"]
     }
   },
-  "include": ["src/renderer/**/*", "src/preload/index.d.ts", "src/shared/**/*"]
+  "include": ["src/renderer/**/*", "src/preload/index.d.ts", "src/preload/cthApi.ts", "src/shared/**/*"]
 }

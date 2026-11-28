@@ -1,4 +1,4 @@
-import type { CthApi } from './index';
+import type { CthApi } from './cthApi';
 
 declare global {
   interface Window {

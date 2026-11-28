@@ -13,7 +13,7 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
-| 4 | Shared IPC contract | Not started | — | |
+| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4 done) | `4.4.4` all gates green | Moved `pty:*` (4.4.1), `workers:*` (4.4.2), `hive:*` (4.4.3), and `control:*` 9 channels (4.4.4); `NOT_YET_MOVED` down to 139. Next: 4.4.5 (`config:*`, `providerKey:*`, `customSecret:*`, `folder:*`). |
 | 5 | Browser replacements | Not started | — | |
 | 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
 | 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
@@ -138,6 +138,117 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-28 — step 4.4.4 session — control:* IPC
+Done:        Created `src/main/ipc/control.ts` (`registerControlIpc`) with all 9 `control:*` channels
+             (`control:setBreakerState`, `control:pause`, `control:autoDelivery`, `control:resume`,
+             `control:gateTool`, `control:steer`, `control:halt`, `control:unhalt`, `control:snapshot`).
+             Wired into both `src/main/index.ts` (preserving `control.steer(agentId, text);
+             analytics.trackMessageSent('steer');` for `test/telemetry-message-count.test.cjs`) and
+             `src/server/index.ts`. Removed the 9 channels from `NOT_YET_MOVED` in
+             `test/ipc-coverage.test.cjs` (139 remaining).
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:server` ✓ | `test:baseline` ✓ |
+             `build` ✓ | `build:web` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4) and live browser smoke test.
+Next:        Step 4.4.5 — move `config:*`, `providerKey:*`, `customSecret:*`, `folder:*` handlers
+             into `src/main/ipc/config.ts`.
+Watch out:   Remember `C:\Program Files\Git\cmd` on PATH for `test:server`.
+
+### 2026-11-28 — step 4.4.3 session — hive:* IPC
+Done:        Created `src/main/ipc/hive.ts` (`registerHiveIpc`) with all 41 `hive:*` channels
+             (`hive:registry`, `hive:tasks*`, `hive:board`, `hive:log`, `hive:memory*`, `hive:inbox*`,
+             `hive:messages`, `hive:send`, `hive:addTask`/`patchTask`/`patchTasks`/`deleteTask`,
+             `hive:answerQuestion(s)`, `hive:setArchived`, `hive:patchAgentRole`, `hive:agentDirectory`,
+             `hive:wake*`, `hive:switchClearGate`, `hive:codexSizeClearText`, etc.). Wired into both
+             `src/main/index.ts` and `src/server/index.ts`. Removed duplicate REST `hive*` overrides
+             from `src/renderer/src/api/client.ts` and removed the 41 channels from `NOT_YET_MOVED`
+             in `test/ipc-coverage.test.cjs` (148 remaining, including unused `hive:textSearch`).
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:server` ✓ | `test:baseline` ✓ |
+             `build` ✓ | `build:web` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4) and live browser smoke test.
+Next:        Step 4.4.4 — move `control:*` handlers (9 channels) into `src/main/ipc/control.ts`.
+Watch out:   `hive:textSearch` is in `cthApi.ts` but has no handler in `src/main/index.ts` (kept in
+             `NOT_YET_MOVED`). Remember `C:\Program Files\Git\cmd` on PATH for `test:server`.
+
+### 2026-11-28 — step 4.4.2 session — workers, hire, roster, floor IPC
+Done:        Created `src/main/ipc/workers.ts` (`registerWorkersIpc`) with 6 channels: `workers:list`,
+             `workers:stop`, `workers:history`, `hire:drainPending`, `roster:write`, `floor:state`
+             (`hire:openFile` kept in `src/main/index.ts` and moved to `ELECTRON_ONLY` for Step 5
+             because `dialog.showOpenDialog` is Electron-only and `test/hire-import.test.cjs` checks it).
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:server` ✓ | `test:baseline` ✓ |
+             `build` ✓ | `build:web` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4) and live browser smoke test.
+Next:        Step 4.4.3 — move `hive:*` handlers into `src/main/ipc/hive.ts`.
+Watch out:   `floor:open` and `floor:probe` remain in `src/main/floorGate.ts` (Electron multi-window
+             dialogs). Remember `C:\Program Files\Git\cmd` on PATH for `test:server`.
+
+### 2026-11-28 — step 4.4.1 session — pty, terminal, session IPC
+Done:        Created `src/main/ipc/pty.ts` (`registerPtyIpc`) with 11 channels: `pty:spawn`, `pty:write`,
+             `pty:resize`, `pty:redraw`, `pty:kill`, `pty:list`, `pty:submit`, `pty:withdraw`,
+             `terminal:probe:reply`, `session:resolveCwd`, `terminal:openAtFolder`. Wired into
+             both `src/main/index.ts` and `src/server/index.ts`. Removed duplicate REST overrides
+             (`listPtys`, `spawnPty`, `writePty`, `resizePty`, `redrawPty`, `killPty`) from
+             `src/renderer/src/api/client.ts` and removed the 11 channels from `NOT_YET_MOVED` in
+             `test/ipc-coverage.test.cjs` (now 196 remaining).
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:server` ✓ | `test:baseline` ✓ |
+             `build` ✓ | `build:web` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4) and live browser smoke test.
+Next:        Step 4.4.2 — move `workers:*`, `hire:*`, `roster:*`, `floor:*` into `src/main/ipc/workers.ts`.
+Watch out:   CLI install/login/setup `pty:*` channels (`pty:loginAct`, `pty:installCli`,
+             `pty:cliMissingState`, `pty:cliSetup*`) are intentionally left for Step 4.4.6.
+
+### 2026-11-28 — step 4.5 session — IPC coverage guard test
+Done:        Added `test/ipc-coverage.test.cjs` parsing all 232 `t.invoke`/`t.send` channels in
+             `src/preload/cthApi.ts` against `src/main/ipc/*.ts`, `ELECTRON_ONLY` (25 channels),
+             and `NOT_YET_MOVED` (207 channels). Fails on unhandled channels, overlaps, or stale
+             entries.
+Verified:    `node --test test/ipc-coverage.test.cjs` ✓ | `typecheck` ✓ | `typecheck:server` ✓ |
+             `test:baseline` ✓ | `test:server` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4).
+Next:        Step 4.4.1 — move `pty:*`, `terminal:*`, `session:*` handlers into
+             `src/main/ipc/pty.ts` and shrink `NOT_YET_MOVED`.
+Watch out:   Remember `C:\Program Files\Git\cmd` on PATH for `test:server`.
+
+### 2026-11-28 — step 4.3 session — server IPC registry
+Done:        Created `src/core/ipcLike.ts` (`IpcLike`) and `src/server/ipcRegistry.ts` (`IpcRegistry`,
+             `IpcEvt`) bridging `ipcMain`-style `handle`/`on`/`removeHandler` to `MdWebSocketServer`.
+             Normalized `WsClientOwner.send`, `broadcastOwner().send`, and `WsHookSink.send` in
+             `src/server/wsServer.ts` to always send array payloads; added `removeHandler` on
+             `MdWebSocketServer`; instantiated `IpcRegistry` in `src/server/index.ts`; updated
+             `test/server-pty.test.mjs` for array `pty:data:<id>` payloads.
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:server` ✓ (20/20) | `test:baseline` ✓ |
+             `build` ✓ | `build:web` ✓ | `docs:bundle` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4).
+Next:        Step 4.5 — add `test/ipc-coverage.test.cjs` (before 4.4 handler moves).
+Watch out:   Remember `C:\Program Files\Git\cmd` on PATH for `test:server`.
+
+### 2026-11-28 — step 4.2 session — browser CthTransport
+Done:        Rewrote `src/renderer/src/api/client.ts` to install `window.cth = { ...buildCthApi(transport), ...webOverrides }`
+             using a WebSocket `CthTransport` (queues RPCs while disconnected, 60s timeout rejecting
+             with channel name, raw `(event, ...args)` listener dispatch) and removed the silent
+             catch-all `Proxy`. Unmapped channels now reject loudly via RPC (`Unknown method: <ch>`).
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `build` ✓ | `build:web` ✓; running `test:server` + `test:baseline`.
+Not verified:Live browser smoke test (needs running server + browser session).
+Next:        Step 4.3 — create `src/server/ipcRegistry.ts` (`IpcRegistry`, `IpcLike`) and normalize
+             WS event payloads to arrays in `wsServer.ts`.
+Watch out:   Step 4.3 changes `WsClientOwner.send` and `broadcastOwner().send` to always send array
+             payloads; verify `test/server-pty.test.mjs` still passes after that change.
+
+### 2026-11-28 — step 4.1 session — transport-agnostic preload
+Done:        Created `src/preload/cthApi.ts` (`CthTransport`, `buildCthApi`, `CthApi`) with zero
+             `electron` imports by mechanically extracting `api` from `src/preload/index.ts`.
+             Turned `src/preload/index.ts` into a thin wrapper (re-exporting types and keeping
+             `trackMessageSent` explicit for `test/telemetry-message-count.test.cjs`). Updated
+             `src/preload/index.d.ts` and `tsconfig.web.json` to reference `cthApi.ts`.
+Verified:    `typecheck` ✓ | `typecheck:server` ✓ | `test:baseline` ✓ (803/911, 0 new) |
+             `test:server` ✓ (20/20 with Git on PATH) | `build` ✓ | `build:web` ✓.
+Not verified:Electron runtime launch (D9/B-ENV-4).
+Next:        Step 4.2 — implement `CthTransport` over WebSocket in `src/renderer/src/api/client.ts`
+             and remove the silent catch-all Proxy.
+Watch out:   `test/telemetry-message-count.test.cjs` greps `src/preload/index.ts` for
+             `trackMessageSent` + `ipcRenderer.invoke('analytics:messageSent', ...)`. Keep that
+             explicit override in `src/preload/index.ts`. Also ensure `C:\Program Files\Git\cmd`
+             is on PATH when running `test:server`.
 
 ### 2026-11-28 — repo guide session (docs/tooling only, no app code)
 Done:        `docs/build/repo-guide.md` (never-open list with sizes, big files to read in windows,

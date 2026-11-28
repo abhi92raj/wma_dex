@@ -24,8 +24,10 @@ describe('Munder Difflin PTY Streaming & Scrollback (Step 2)', () => {
       const timer = setTimeout(() => reject(new Error(`Timed out waiting for pty:data:${id}. Got: ${collected}`)), 5000);
       ws.on('message', (raw) => {
         const msg = JSON.parse(raw.toString());
-        if (msg.channel === `pty:data:${id}` && typeof msg.payload === 'string') {
-          collected += msg.payload;
+        if (msg.channel === `pty:data:${id}`) {
+          const chunk = Array.isArray(msg.payload) ? msg.payload[0] : msg.payload;
+          if (typeof chunk !== 'string') return;
+          collected += chunk;
           if (collected.includes('hello-md')) {
             clearTimeout(timer);
             resolve();

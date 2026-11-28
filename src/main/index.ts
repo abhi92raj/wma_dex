@@ -65,7 +65,11 @@ import { KnowledgeManager } from './knowledge';
 import { MemoryReflector, type ReflectSettings } from './reflect';
 import { HandoffJob } from './handoffJob';
 import { PersistStore } from './db';
-import { readAgentUsage, readContextTokens, resolveSessionCwd } from './transcript';
+import { readAgentUsage, readContextTokens } from './transcript';
+import { registerPtyIpc } from './ipc/pty';
+import { registerWorkersIpc } from './ipc/workers';
+import { registerHiveIpc } from './ipc/hive';
+import { registerControlIpc } from './ipc/control';
 import { listIssues, listCIRuns } from './github';
 import { SlackWebhookServer, SlackReplyServer, postSlackReply, setSlackPostSink, type SlackInboundMessage } from './slack';
 import { downloadSlackFiles } from '../core/slackFiles';
@@ -79,7 +83,7 @@ import { SlackStartRetry, slackStartFailedText } from './slackStartRetry';
 import { SLACK_BOT_SCOPES, SLACK_LINE_OFF_REASON, SLACK_MODES, SLACK_PROACTIVE_OFF_REASON, resolveCatchupSeconds, resolvePollSeconds, resolveSlackChannels, resolveSlackMode, type SlackMode, type SlackStatus, type SlackTestDraft, type SlackTestResult } from '../shared/slackMode';
 import { selectBroadcastTargets } from '../shared/broadcast';
 import { memoryContextBlock, writeMemoryIndex } from './memoryIndex';
-import { appendWorkerHistory, listWorkerHistory, setWorkerHistoryWorktree } from './workerHistory';
+import { appendWorkerHistory, setWorkerHistoryWorktree } from './workerHistory';
 import { stopTaskHygiene } from './taskHygiene';
 import { registryKeep, stopCodexSessionPrune } from './codexSessionPrune';
 import type { WorkerResult } from '../shared/workerHistory';
@@ -133,7 +137,7 @@ import { WorkerWakeWatchdog, WORKER_WAKE_REPORT_MS, WORKER_WAKE_STALL_MS, activi
 import { finalizeAgentWorktree } from './agentWorktree';
 import { listOwnedWorktrees, removeOwnedWorktree, worktreeSize, worktreeWork, type WorktreeAdminContext } from './worktreeAdmin';
 import { readWorktreeBase } from '../core/worktreeBase';
-import { PERSON_ENDS, RESPAWNING, reasonFromRenderer, type TeardownReason } from '../shared/worktreeFate';
+import { PERSON_ENDS, RESPAWNING, type TeardownReason } from '../shared/worktreeFate';
 import { floorCardIds, isLive, QUICK_EXIT_MS, type RestoreHold } from '../shared/agentLive';
 import { effortFromArgs, modelFromArgs, spawnedCard } from '../shared/spawnedCard';
 import { TEMP_ID_PREFIX } from '../shared/tempAgent';
@@ -2675,22 +2679,7 @@ const costTotals = new CostLedgerTotals();
  *  renderer reports this, and it is published in fleet.json and log.jsonl so the
  *  dead-but-healthy state is visible from outside the window (e.g. headless). */
 let floorState: FloorState | 'starting' = 'starting';
-
-ipcMain.on('floor:state', (_evt, state: unknown) => {
-  if (!isFloorState(state)) return;
-  if (state === floorState) return;
-  floorState = state;
-  if (hive.enabled()) {
-    hive.appendLog(state === 'open'
-      ? { kind: 'floor-open' }
-      : {
-          kind: 'floor-waiting',
-          reason: 'harness-config picker is showing; no agents will spawn until a config is opened '
-            + '(set openLastHiveOnLaunch in config.json to skip it on unattended hosts)'
-        });
-  }
-  writeFleetSnapshot();
-});
+// floor:state moved to registerWorkersIpc.
 
 /** Build + write the live fleet snapshot Michael reads (`<hive>/fleet.json`).
  *  Always-on (independent of the heartbeat) since `claude agents` can't see the
@@ -4134,14 +4123,8 @@ app.on('open-url', (evt, url) => {
   handleDeepLink(url);
 });
 
-ipcMain.handle('hire:drainPending', () => {
-  rendererReadyForHires = true;
-  const out = pendingHires.splice(0, pendingHires.length);
-  return out;
-});
-
-// IPC: "import hires…" file picker in the Add-Agent modal. Every selected file
-// is validated independently; valid neighbours survive an invalid manifest.
+// hire:drainPending moved to registerWorkersIpc.
+// IPC: "import hires…" file picker in the Add-Agent modal (Electron dialog).
 ipcMain.handle('hire:openFile', async () => {
   const res = await dialog.showOpenDialog({
     title: 'Import hire manifests',
@@ -4158,6 +4141,8 @@ ipcMain.handle('hire:openFile', async () => {
     error: batch.manifests.length === 0 ? 'no valid hire manifests selected' : undefined
   };
 });
+
+/** End of hire:openFile block. */
 
 // Which office is which (0.5.3, founder 25 Sep): every floor is the same app,
 // so the Dock shows one icon and one name per office. The main install is 1,
@@ -4560,15 +4545,8 @@ function spawnFailReason(error?: string): SpawnFailReason {
   return 'spawn_error';
 }
 
-ipcMain.handle('pty:spawn', async (evt, opts: AgentSpawnOptions) => {
-  if (!opts || typeof opts.id !== 'string' || typeof opts.cwd !== 'string' || typeof opts.command !== 'string') {
-    return { ok: false, error: 'invalid SpawnOptions' };
-  }
-  // Record the spawning window as the PTY's owner so its output routes ONLY back
-  // to that floor, then run the shared spawn core.
-  const owner = BrowserWindow.fromWebContents(evt.sender)?.webContents ?? null;
-  return spawnAgentCore(opts, owner);
-});
+// pty:spawn, pty:write, pty:resize, pty:redraw, pty:kill, pty:list, pty:submit, pty:withdraw,
+// terminal:probe:reply, session:resolveCwd, terminal:openAtFolder registered via registerPtyIpc below.
 
 /** 0.5.5 perf, item 6: native http hooks for this Claude spawn, or the command
  *  hooks and the reason (hookTransport.ts). The version probe runs the same
@@ -4857,57 +4835,12 @@ ipcMain.handle('pty:sleepScreen', (_evt, id: unknown) => {
   if (!root || !card || !hive.registry().agents[card.id]?.sleeping) return '';
   try { return readFileSync(join(root, 'agents', card.id, 'sleep-screen.ansi'), 'utf8').slice(-256_000); } catch { return ''; }
 });
-ipcMain.handle('pty:write', async (_evt, id: string, data: string, wake = true) => {
-  if (typeof id !== 'string' || typeof data !== 'string') return { ok: false, error: 'invalid args' };
-  // I2 part 2: a line the person submits to the CLI means they are at its
-  // prompt, past any sign in; the watcher stops reading this pty (unless its
-  // ask is still open: they may be typing the code in the terminal).
-  if (/[\r\n]/.test(data)) loginWatcher.pastLogin(id);
-  const agentId = ptyToAgent.get(id) ?? Object.values(hive.registry().agents).find((a) => a.id === id)?.id
-    ?? (roster.read()?.agents as Array<{ id: string; ptyId?: string }> | undefined)?.find((a) => a.ptyId === id)?.id;
-  if (agentId && data && wake) { await agentDemand.wake(agentId); agentDemand.touch(agentId); }
-  return ptyManager.write(id, data);
-});
-ipcMain.handle('pty:resize', (_evt, id: string, cols: number, rows: number) => {
-  if (typeof id !== 'string' || typeof cols !== 'number' || typeof rows !== 'number') return { ok: false, error: 'invalid args' };
-  return ptyManager.resize(id, cols, rows);
-});
-ipcMain.handle('pty:redraw', (_evt, id: string) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  return ptyManager.redraw(id);
-});
-ipcMain.handle('pty:kill', (_evt, id: string, why?: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  // ONE channel carries a person's Stop, a Restart, the automatic revive after
-  // sleep and the theme switch, and it used to give all of them one reason. The
-  // renderer now says which. It can only make the teardown SAFER: anything it
-  // sends that is not a known safer reason is a person (reasonFromRenderer).
-  const reason = reasonFromRenderer(why);
-  // Kill the process, then run the shared lifecycle teardown (archive the agent,
-  // remove its isolated worktree, drop the maps). teardownPty is idempotent, so
-  // node-pty firing onExit once the child actually dies is a harmless no-op.
-  const res = ptyManager.kill(id);
-  teardownPty(id, reason);
-  // A Stop or Restart during install or sign in ends that setup too; a later
-  // spawn under this id starts from the card again if the CLI is still missing.
-  pendingInstallRelaunch.delete(id);
-  endCliSetup(id);
-  agentRuns.delete(id);
-  endCodexHold(id);
-  return res;
-});
-ipcMain.handle('pty:list', () => ptyManager.list());
-/** How each agent that ended on its own in this run ended, for a window
- *  that reloaded. One with a live terminal again is left out. */
-ipcMain.handle('hive:endedAgents', () => {
-  const live = new Set(ptyToAgent.values());
-  return [...endedAgents].filter(([agentId]) => !live.has(agentId)).map(([agentId, e]) => ({ agentId, ...e }));
-});
+// pty:write/resize/redraw/kill/list moved to registerPtyIpc below.
+// hive:endedAgents moved to registerHiveIpc.
 // Autosend (0.5.5): every automated message goes through ONE submitter per
 // terminal, in main (ptySubmit.ts). The renderer answers for the screen and a
 // person's draft (terminal:probe), matched by id, with a 300 ms timeout.
 const terminalProbes = new TerminalProbes();
-ipcMain.on('terminal:probe:reply', (_evt, msg: { id?: unknown } | undefined) => terminalProbes.reply(msg?.id, msg));
 const ptySubmitter = new PtySubmitter({
   messageText: (req) => fileBackedMessage(hive.root(), req.agentId, req.provider, req.text),
   write: (id, data) => {
@@ -4942,8 +4875,7 @@ const ptySubmitter = new PtySubmitter({
 });
 /** The sources a window may submit under (ptySubmit.ts SubmitSource). */
 const SUBMIT_SOURCES: ReadonlySet<string> = new Set<SubmitSource>(['queue', 'seed', 'god-boot', 'nudge', 'remote-control']);
-ipcMain.handle('pty:submit', async (_evt, req: unknown) => {
-  const r = (req ?? {}) as Record<string, unknown>;
+async function submitPtyRequest(r: Record<string, unknown>): Promise<unknown> {
   if (typeof r.ptyId !== 'string' || typeof r.text !== 'string' || typeof r.provider !== 'string'
       || typeof r.source !== 'string' || !SUBMIT_SOURCES.has(r.source)) return { ok: false, error: 'invalid args' };
   try {
@@ -5006,10 +4938,28 @@ ipcMain.handle('pty:submit', async (_evt, req: unknown) => {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+registerPtyIpc(ipcMain, {
+  ptyManager,
+  hive,
+  ptyToAgent,
+  readRosterAgents: () => (roster.read()?.agents as Array<{ id: string; ptyId?: string }> | undefined) ?? [],
+  resolveOwner: (evt) => BrowserWindow.fromWebContents(evt.sender as Electron.WebContents)?.webContents ?? null,
+  spawnAgent: (opts, owner) => spawnAgentCore(opts, owner as Electron.WebContents | null),
+  onWriteData: (id, data) => { if (/[\r\n]/.test(data)) loginWatcher.pastLogin(id); },
+  wakeAgentDemand: async (agentId) => { await agentDemand.wake(agentId); agentDemand.touch(agentId); },
+  onKillTeardown: (id, reason) => {
+    teardownPty(id, reason);
+    pendingInstallRelaunch.delete(id);
+    endCliSetup(id);
+    agentRuns.delete(id);
+    endCodexHold(id);
+  },
+  onProbeReply: (id, msg) => terminalProbes.reply(id, msg),
+  submitPty: submitPtyRequest,
+  withdrawPty: (ref) => ptySubmitter.withdraw(ref)
 });
-/** The cross on a queued row: a send main already has for it is never typed or pressed from now on
- *  (PtySubmitter.withdraw). Takes the queued message's id only. */
-ipcMain.handle('pty:withdraw', (_evt, ref: unknown) => (typeof ref === 'string' && ref ? ptySubmitter.withdraw(ref) : false));
 
 // ─── IPC: analytics (the ONE renderer-facing seam) ──────────────────────────
 /** Count one human-sent message (TELEMETRY.md → `message_sent`). A COUNT, and
@@ -5029,15 +4979,9 @@ ipcMain.handle('analytics:messageSent', (_evt, surface: unknown) => {
   analytics.trackMessageSent(surface);
   return { ok: true };
 });
-// 0.5.8: the needs a fix notices this computer's agents raised that no floor has shown yet (a stop while the window sat
-// at the sign in door). Taking them clears them, so each is shown once (degradedPending.ts).
-ipcMain.handle('hive:takeDegraded', () => hive.takeDegraded());
+// hive:takeDegraded moved to registerHiveIpc.
 
-// Resolve a pasted Claude session id to the cwd it originally ran in, so the Add
-// Agent dialog can auto-fill the folder for a resume (#2 zero-step resume). Reads
-// the cwd from a transcript record; null when the id is invalid/unknown.
-ipcMain.handle('session:resolveCwd', (_evt, sessionId: unknown) =>
-  (typeof sessionId === 'string' ? resolveSessionCwd(sessionId) : null));
+// session:resolveCwd moved to registerPtyIpc.
 
 // ─── IPC: clipboard ─────────────────────────────────────────────────────────
 ipcMain.handle('app:copyToClipboard', (_evt, text: unknown) => {
@@ -5076,20 +5020,7 @@ ipcMain.handle('dialog:chooseFolder', async (evt) => {
   return { ok: true as const, path: res.filePaths[0] };
 });
 
-// ─── IPC: Terminal.app at a folder ──────────────────────────────────────────
-ipcMain.handle('terminal:openAtFolder', async (_evt, cwd: unknown) => {
-  if (typeof cwd !== 'string' || cwd.length === 0) return { ok: false, error: 'invalid cwd' };
-  return new Promise<{ ok: boolean; error?: string }>((resolve) => {
-    const p = spawn('open', ['-a', 'Terminal', cwd]);
-    let err = '';
-    p.stderr.on('data', (d) => { err += d.toString(); });
-    p.on('error', (e) => resolve({ ok: false, error: e.message }));
-    p.on('close', (code) => {
-      if (code === 0) resolve({ ok: true });
-      else resolve({ ok: false, error: err.trim() || `open exited ${code}` });
-    });
-  });
-});
+// terminal:openAtFolder moved to registerPtyIpc.
 ipcMain.handle('integrations:list', (evt) => {
   return integrations.listRecordsRedacted();
 });
@@ -5551,142 +5482,9 @@ ipcMain.handle('fs:trash', async (_evt, root: unknown, rel: unknown) => {
 // (`roster` itself is constructed earlier so HookServer can read standing goals.)
 ipcMain.on('roster:readSync', (evt) => { evt.returnValue = roster.read(); });
 ipcMain.on('config:homeSync', (evt) => { evt.returnValue = readConfig().harnessHome ?? null; });
-ipcMain.handle('roster:write', (_evt, snap: unknown) => roster.write(snap));
+// roster:write moved to registerWorkersIpc.
 // ─── IPC: hive, control, memory, files and git (this computer) ──────────────
-// Every core call is answered here, by this computer's own hive and stores.
-ipcMain.handle('hive:registry', () => hive.registry());
-ipcMain.handle('hive:renameAgent', (_evt, id: unknown, name: unknown) => {
-  if (typeof id !== 'string' || typeof name !== 'string') return { ok: false, error: 'Invalid rename request' };
-  return hive.renameAgent(id, name);
-});
-ipcMain.handle('hive:setAgentHold', (_evt, id: unknown, hold: unknown) => {
-  if (typeof id !== 'string' || typeof hold !== 'boolean') return { ok: false, error: 'Invalid hold request' };
-  return hive.setAgentHold(id, hold);
-});
-ipcMain.handle('hive:wake', async (_evt, id: unknown) => {
-  if (typeof id !== 'string' || !id) return { ok: false, error: 'invalid id' };
-  try { await agentDemand.wake(id); return { ok: true }; } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
-ipcMain.handle('hive:board', () => hive.board());
-ipcMain.handle('hive:tasks', () => hive.tasks());
-ipcMain.handle('hive:tasksSince', (_evt, since: unknown) => hive.tasksSince(typeof since === 'string' ? since : ''));
-ipcMain.handle('hive:ticketPrefix', () => hive.ticketMeta(hive.tasks()).prefix);
-ipcMain.handle('hive:tasksArchive', () => hive.tasksArchive());
-ipcMain.handle('hive:log', (_evt, n: unknown) => hive.logTail(typeof n === 'number' ? n : 200));
-ipcMain.handle('hive:memory', (_evt, id: unknown) => (typeof id === 'string' ? hive.memory(id) : ''));
-ipcMain.handle('hive:inbox', (_evt, id: unknown) => (typeof id === 'string' ? hive.inbox(id) : []));
-ipcMain.handle('hive:inboxPath', (_evt, id: unknown) => (typeof id === 'string' ? hive.inboxPath(id) : null));
-ipcMain.handle('hive:messages', (_evt, opts: unknown) =>
-  hive.voiceMessages(opts && typeof opts === 'object' ? (opts as Parameters<typeof hive.voiceMessages>[0]) : {}));
-ipcMain.handle('hive:send', (_evt, partial: Partial<HiveMessage>, from: unknown) => {
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  const sender = typeof from === 'string' ? from : 'system';
-  const msg = hive.send(partial ?? {}, sender);
-  if (sender === 'human') analytics.trackMessageSent('hive');
-  return { ok: true, message: msg };
-});
-ipcMain.handle('hive:addTask', (_evt, task: unknown) => {
-  if (!task || typeof task !== 'object' || Array.isArray(task) || typeof (task as { id?: unknown }).id !== 'string') {
-    return { ok: false, error: 'invalid task' };
-  }
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.addTask(task as HiveTask) };
-});
-ipcMain.handle('hive:patchTask', (_evt, id: unknown, patch: unknown) => {
-  if (typeof id !== 'string' || !id || !patch || typeof patch !== 'object' || Array.isArray(patch)) {
-    return { ok: false, error: 'invalid task patch' };
-  }
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.patchTask(id, patch as Partial<Omit<HiveTask, 'id'>>) };
-});
-ipcMain.handle('hive:patchTasks', (_evt, patches: unknown) => {
-  if (!Array.isArray(patches)) return { ok: false, applied: [], error: 'invalid task patches' };
-  if (!hive.enabled()) return { ok: false, applied: [], error: 'hive disabled (no harnessHome)' };
-  const list = patches.filter((p): p is { id: string; patch: Partial<Omit<HiveTask, 'id'>> } =>
-    !!p && typeof p === 'object' && typeof (p as { id?: unknown }).id === 'string'
-    && !!(p as { patch?: unknown }).patch && typeof (p as { patch?: unknown }).patch === 'object');
-  return { ok: true, applied: hive.patchTasks(list) };
-});
-ipcMain.handle('hive:answerQuestion', (_evt, taskId: unknown, ref: unknown, change: unknown) => {
-  if (typeof taskId !== 'string' || !taskId) return { ok: false, error: 'invalid task id' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  const [r] = hive.answerQuestions([{ taskId, ref: ref as HumanQARef, change: change as HumanQAChange }]);
-  return r?.ok ? { ok: true } : { ok: false, error: r?.error ?? 'invalid' };
-});
-ipcMain.handle('hive:answerQuestions', (_evt, items: unknown) => {
-  if (!Array.isArray(items)) return { ok: false, applied: [], error: 'invalid answers' };
-  if (!hive.enabled()) return { ok: false, applied: [], error: 'hive disabled (no harnessHome)' };
-  const results = hive.answerQuestions(items as Array<{ taskId: string; ref: HumanQARef; change: HumanQAChange }>);
-  const failed = results.find((r) => !r.ok);
-  return { ok: !failed, applied: results.filter((r) => r.ok).map((r) => r.taskId), ...(failed ? { error: failed.error ?? 'invalid' } : {}) };
-});
-ipcMain.handle('hive:deleteTask', (_evt, id: unknown) => {
-  if (typeof id !== 'string' || !id) return { ok: false, error: 'invalid task id' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return { ok: hive.deleteTask(id) };
-});
-ipcMain.handle('hive:setArchived', (_evt, id: unknown, archived: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  hive.setArchived(id, archived === true);
-  return { ok: true };
-});
-ipcMain.handle('hive:patchAgentRole', (_evt, id: unknown, role: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  if (typeof role !== 'string') return { ok: false, error: 'invalid role' };
-  if (!hive.enabled()) return { ok: false, error: 'hive disabled (no harnessHome)' };
-  return hive.patchAgentRole(id, role);
-});
-ipcMain.handle('hive:archivedAtBoot', () => bootGate.snapshot());
-ipcMain.handle('hive:heldAtBoot', () => bootGate.heldAtBoot());
-ipcMain.handle('hive:history', (_evt, req: unknown) => historyService.page(req));
-ipcMain.handle('hive:agentUsage', (_evt, cwd: unknown) => (typeof cwd === 'string' ? readAgentUsage(cwd) : null));
-ipcMain.handle('hive:agentContext', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  const tp = hookServer.transcriptPath(agentId);
-  if (!tp) return null;
-  return readContextTokens(tp) ?? 0;
-});
-ipcMain.handle('hive:agentContextLimit', (_evt, agentId: unknown) =>
-  (typeof agentId === 'string' ? hookServer.contextFor(agentId)?.limit ?? null : null));
-ipcMain.handle('hive:agentDirectory', () => {
-  if (!hive.enabled()) return { godId: null, agents: [] };
-  const reg = hive.registry();
-  const snap = telemetry.snapshot();
-  const usageById = new Map(snap.usage.map((u) => [u.agentId, u]));
-  const now = Date.now();
-  const agents = Object.entries(reg.agents).map(([id, a]) => {
-    const u = usageById.get(id);
-    const spans = snap.spans[id] ?? [];
-    const tokens = u ? u.input + u.output + u.cacheRead + u.cacheCreation : 0;
-    const ctx = hookServer.contextFor(id);
-    return {
-      id,
-      name: a.name,
-      role: a.role ?? (a.isGod ? 'orchestrator' : 'agent'),
-      provider: a.provider ?? 'claude',
-      model: u?.model ?? null,
-      status: a.status ?? 'idle',
-      cwd: a.cwd ?? null,
-      cwdValid: a.cwdValid ?? null,
-      archived: !!a.archived,
-      isGod: !!a.isGod,
-      isAssistant: !!a.isAssistant,
-      sessionId: a.sessionId ?? null,
-      hasMemory: hive.hasMemory(id),
-      inboxBacklog: hive.inboxBacklog(id),
-      breaker: breaker.levelFor(id),
-      tokens,
-      usd: u ? Number(u.usd.toFixed(4)) : 0,
-      lastTool: spans.length ? spans[spans.length - 1].tool : null,
-      lastActiveSecAgo: u ? Math.round((now - u.ts) / 1000) : null,
-      contextTokens: ctx?.tokens ?? null,
-      contextLimit: ctx?.limit ?? null,
-      contextPct: ctx && ctx.limit > 0 ? Math.round((ctx.tokens / ctx.limit) * 100) : null
-    };
-  });
-  return { godId: reg.godId, agents };
-});
+// hive:* handlers moved to registerHiveIpc below.
 
 ipcMain.handle('tools:status', () => readToolsStatus(memory));
 ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
@@ -5705,13 +5503,7 @@ ipcMain.handle('skills:uninstall', (_evt, path: unknown) => {
   return uninstallSkill(path, { cwds: readConfig().registeredRepos ?? [] });
 });
 
-ipcMain.handle('hive:memoryStatus', () => memory.refresh());
-ipcMain.handle('hive:searchMemory', (_evt, query: unknown, wing: unknown) => {
-  if (typeof query !== 'string' || !query.trim()) return { ok: false, output: '', error: 'empty query' };
-  return memory.search(query, { wing: typeof wing === 'string' ? wing : undefined });
-});
-ipcMain.handle('hive:memoryWakeUp', (_evt, wing: unknown) => memory.wakeUp(typeof wing === 'string' ? wing : undefined));
-ipcMain.handle('hive:mineNow', () => { memory.mineNow(); return { ok: true }; });
+// hive:memoryStatus/searchMemory/memoryWakeUp/mineNow moved to registerHiveIpc.
 ipcMain.handle('memory:reflectNow', (_evt, id: unknown) => reflector.reflectNow(typeof id === 'string' && id ? id : undefined));
 
 ipcMain.handle('kg:status', () => knowledge.status());
@@ -5756,58 +5548,21 @@ ipcMain.handle('telemetry:snapshot', () => telemetry.snapshot());
 ipcMain.handle('telemetry:usageLimits', (_evt, opts: unknown) =>
   usageLimits.read(opts && typeof opts === 'object' ? (opts as UsageLimitsReadOptions) : {}));
 
-ipcMain.handle('control:setBreakerState', (_evt, state: unknown) => {
-  try { liveWebContents()?.send('control:breakerState', state); } catch { /* window tore down */ }
-  return { ok: true };
+registerControlIpc(ipcMain, {
+  host: officeHost,
+  control,
+  steer: (agentId, text) => {
+    control.steer(agentId, text);
+    analytics.trackMessageSent('steer');
+  }
 });
-ipcMain.handle('control:pause', (_evt, agentId: unknown, on: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.pause(agentId, on === true);
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:autoDelivery', (_evt, agentId: unknown, paused: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  const on = paused === true;
-  control.pauseAutoDelivery(agentId, on);
-  const current = new Set(readConfig().autoDeliveryPausedAgents ?? []);
-  if (on) current.add(agentId); else current.delete(agentId);
-  writeConfig({ autoDeliveryPausedAgents: Array.from(current).sort() });
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:resume', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.resume(agentId);
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:gateTool', (_evt, agentId: unknown, tool: unknown, on: unknown) => {
-  if (typeof agentId !== 'string' || typeof tool !== 'string') return null;
-  control.gateTool(agentId, tool, on === true);
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:steer', (_evt, agentId: unknown, text: unknown) => {
-  if (typeof agentId !== 'string' || typeof text !== 'string') return null;
-  control.steer(agentId, text);
-  analytics.trackMessageSent('steer');
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:halt', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.halt(agentId);
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:unhalt', (_evt, agentId: unknown) => {
-  if (typeof agentId !== 'string') return null;
-  control.unhalt(agentId);
-  return control.snapshot(agentId);
-});
-ipcMain.handle('control:snapshot', (_evt, agentId: unknown) => (typeof agentId === 'string' ? control.snapshot(agentId) : null));
 
 ipcMain.handle('missions:list', () => readConfig().missions ?? []);
 ipcMain.handle('missions:save', (_evt, missions: unknown) => {
   storeMissions((Array.isArray(missions) ? missions : []) as ScheduledMission[]);
   return { ok: true };
 });
-ipcMain.handle('workers:history', () => listWorkerHistory());
+// workers:history moved to registerWorkersIpc.
 
 ipcMain.handle('fs:listDir', (_evt, root: unknown, rel: unknown) => {
   if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
@@ -5917,30 +5672,34 @@ ipcMain.handle('worktrees:remove', (_evt, path: unknown, confirmed: unknown) => 
   return removeOwnedWorktree(path, confirmed === true, worktreeAdminContext());
 });
 
-// 0.5.6: the wake as it is to be typed right now, asked for by the renderer's
-// drain at delivery. Null: nothing is pending that an earlier wake has not
-// already carried, so the queued wake is dropped.
-ipcMain.handle('hive:wakeText', (_evt, id: unknown) => (typeof id === 'string' ? inboxWakeFor(id) : null));
-// trigger-prompt-058: mail a wake typed with no proof it was taken (WakeFiling.unconfirmed). Said on the agent's
-// queue, and typed again only on the person's word (Type again): the watchdog's next wake prints it, once.
-ipcMain.handle('hive:wakeUnconfirmed', (_evt, id: unknown) =>
-  (typeof id === 'string' ? wakeFiling.unconfirmed(id, hive.inbox(id)).map((m) => String(m.id)) : []));
-ipcMain.handle('hive:wakeRetry', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return [];
-  const ids = wakeFiling.retry(id);
-  if (ids.length) {
-    workerWake.unannounce(id);
-    try { hive.appendLog({ kind: 'wake-retry', agentId: id, ids }); } catch { /* the log is best effort */ }
-  }
-  return ids;
+registerHiveIpc(ipcMain, {
+  hive,
+  memory,
+  telemetry,
+  hookServer,
+  breaker,
+  wakeAgent: (id) => agentDemand.wake(id),
+  onSend: (_msg, sender) => { if (sender === 'human') analytics.trackMessageSent('hive'); },
+  endedAgentsSnapshot: () => {
+    const live = new Set(ptyToAgent.values());
+    return [...endedAgents].filter(([agentId]) => !live.has(agentId)).map(([agentId, e]) => ({ agentId, ...e }));
+  },
+  archivedAtBoot: () => bootGate.snapshot(),
+  heldAtBoot: () => bootGate.heldAtBoot(),
+  historyPage: (req) => historyService.page(req),
+  wakeText: (id) => inboxWakeFor(id),
+  wakeUnconfirmed: (id) => wakeFiling.unconfirmed(id, hive.inbox(id)).map((m) => String(m.id)),
+  wakeRetry: (id) => {
+    const ids = wakeFiling.retry(id);
+    if (ids.length) {
+      workerWake.unannounce(id);
+      try { hive.appendLog({ kind: 'wake-retry', agentId: id, ids }); } catch { /* the log is best effort */ }
+    }
+    return ids;
+  },
+  switchClearGate: (id) => switchClear.clearGate(id),
+  codexSizeClearText: (id) => askedHandoffFor(id) ?? codexSizeHandoffFor(id)
 });
-// 0.5.6: the window asks this before it types the clear it queued behind a
-// hand off request. `go`, `hold` (a sub agent is open, no ceiling) or `drop`
-// (the switch ended: a wake went in first, or the context is already clear).
-ipcMain.handle('hive:switchClearGate', (_evt, id: unknown) => (typeof id === 'string' ? switchClear.clearGate(id) : 'drop'));
-// A Codex conversation file too large (0.5.6): the hand off request the window
-// queues in front of the clear, or null when none may go now.
-ipcMain.handle('hive:codexSizeClearText', (_evt, id: unknown) => (typeof id === 'string' ? askedHandoffFor(id) ?? codexSizeHandoffFor(id) : null));
 
 
 // ─── IPC: Settings hero payload (remote data, cached) ───────────────────────
@@ -7688,59 +7447,61 @@ interface PreservedSnapshot {
   preservedAt: number;
 }
 
-/** List live ephemeral workers (+ preserved worktrees awaiting GC) for the tab. */
-ipcMain.handle('workers:list', (): { live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number } => {
-  const cfg = readConfig();
-  const defaultCap = typeof cfg.defaultWorkerTokenCap === 'number' && cfg.defaultWorkerTokenCap > 0
-    ? cfg.defaultWorkerTokenCap : 0;
-  const now = Date.now();
-  const live: WorkerSnapshot[] = [...liveWorkers.values()].map((rec) => {
-    const idle = ptyManager.idleFor(rec.workerId);
-    const effCap = (rec.tokenCap && rec.tokenCap > 0) ? rec.tokenCap : (defaultCap > 0 ? defaultCap : 0);
-    return {
-      workerId: rec.workerId,
-      reqId: rec.reqId,
-      name: rec.name ?? rec.workerId,
-      job: rec.job, model: rec.model, effort: rec.effort,
-      baseBranch: rec.baseBranch,
-      spawnedAt: rec.spawnedAt,
-      ageMs: Math.max(0, now - rec.spawnedAt),
-      idleMs: idle === undefined ? null : idle,
-      tokensUsed: workerTokensUsed(rec.workerId),
-      tokenCap: effCap > 0 ? effCap : null,
-      hasSlack: !!rec.slack,
-      releasing: !!rec.releasing,
-      status: rec.releasing ? 'releasing' : 'working',
-      from: rec.from,
-      cloneOf: rec.cloneOf ?? null
-    };
-  });
-  const preserved: PreservedSnapshot[] = [...preservedWorktrees.values()].map((e) => ({
-    workerId: e.workerId, wtPath: e.wtPath, baseBranch: e.baseBranch, preservedAt: e.preservedAt
-  }));
-  return { live, preserved, maxWorkers: Math.max(1, cfg.maxConcurrentWorkers ?? 4) };
-});
-
-
-/** Manually stop a live ephemeral worker. Mirrors the done-release path: mark
- *  releasing, then kill + teardownPty runs the SAFETY-GATED worktree teardown
- *  (committed work is preserved, never force-discarded). Idempotent. teardownPty
- *  is called explicitly (D10) rather than left to the PTY's natural exit: kill()
- *  frees the manager's id slot synchronously, so by the time the process's real
- *  exit arrives the exit-handler's stale-id guard already misreads it as a
- *  reclaimed id and skips teardown — the worker would stay "live" in registry.json
- *  and fleet.json forever after this call. */
-ipcMain.handle('workers:stop', (_evt, workerId: string): { ok: boolean; error?: string } => {
-  if (typeof workerId !== 'string' || !workerId) return { ok: false, error: 'invalid worker id' };
-  const rec = liveWorkers.get(workerId);
-  if (!rec) return { ok: false, error: 'no such live worker' };
-  if (rec.releasing) return { ok: true }; // already stopping
-  rec.releasing = true;
-  rec.result = 'stopped';
-  console.log(`[worker] manual stop requested for ${workerId}`);
-  try { ptyManager.kill(workerId); } catch (e) { return { ok: false, error: String(e) }; }
-  teardownPty(workerId, 'worker');
-  return { ok: true };
+registerWorkersIpc(ipcMain, {
+  hive,
+  roster,
+  listWorkers: (): { live: WorkerSnapshot[]; preserved: PreservedSnapshot[]; maxWorkers: number } => {
+    const cfg = readConfig();
+    const defaultCap = typeof cfg.defaultWorkerTokenCap === 'number' && cfg.defaultWorkerTokenCap > 0
+      ? cfg.defaultWorkerTokenCap : 0;
+    const now = Date.now();
+    const live: WorkerSnapshot[] = [...liveWorkers.values()].map((rec) => {
+      const idle = ptyManager.idleFor(rec.workerId);
+      const effCap = (rec.tokenCap && rec.tokenCap > 0) ? rec.tokenCap : (defaultCap > 0 ? defaultCap : 0);
+      return {
+        workerId: rec.workerId,
+        reqId: rec.reqId,
+        name: rec.name ?? rec.workerId,
+        job: rec.job, model: rec.model, effort: rec.effort,
+        baseBranch: rec.baseBranch,
+        spawnedAt: rec.spawnedAt,
+        ageMs: Math.max(0, now - rec.spawnedAt),
+        idleMs: idle === undefined ? null : idle,
+        tokensUsed: workerTokensUsed(rec.workerId),
+        tokenCap: effCap > 0 ? effCap : null,
+        hasSlack: !!rec.slack,
+        releasing: !!rec.releasing,
+        status: rec.releasing ? 'releasing' : 'working',
+        from: rec.from,
+        cloneOf: rec.cloneOf ?? null
+      };
+    });
+    const preserved: PreservedSnapshot[] = [...preservedWorktrees.values()].map((e) => ({
+      workerId: e.workerId, wtPath: e.wtPath, baseBranch: e.baseBranch, preservedAt: e.preservedAt
+    }));
+    return { live, preserved, maxWorkers: Math.max(1, cfg.maxConcurrentWorkers ?? 4) };
+  },
+  stopWorker: (workerId: string): { ok: boolean; error?: string } => {
+    const rec = liveWorkers.get(workerId);
+    if (!rec) return { ok: false, error: 'no such live worker' };
+    if (rec.releasing) return { ok: true }; // already stopping
+    rec.releasing = true;
+    rec.result = 'stopped';
+    console.log(`[worker] manual stop requested for ${workerId}`);
+    try { ptyManager.kill(workerId); } catch (e) { return { ok: false, error: String(e) }; }
+    teardownPty(workerId, 'worker');
+    return { ok: true };
+  },
+  drainPendingHires: () => {
+    rendererReadyForHires = true;
+    return pendingHires.splice(0, pendingHires.length);
+  },
+  onFloorState: (state) => {
+    if (state === floorState) return false;
+    floorState = state;
+    return true;
+  },
+  afterFloorState: () => writeFleetSnapshot()
 });
 
 /** Start every hive-bound background service against the current harnessHome.
