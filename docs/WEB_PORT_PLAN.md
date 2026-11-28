@@ -506,11 +506,12 @@ Settings, Add agent, Command Center, file editor, git panel in the browser with 
 
 ---
 
-## 7. Open questions for the user (ask before the step that needs it)
+## 7. Questions for the user
 
-1. **Before step 1:** is web mode local only (this machine, one user), or must it be reachable from
-   other machines? Remote access needs TLS and real accounts, which is a separate project.
-2. **Before step 3:** should web and desktop share one data dir (same office, same secrets) or stay
-   separate (`~/.munder-difflin` vs Electron's userData)?
-3. **Before step 6:** should retries/approvals actually hold tasks back, or stay informational?
-   Should `HiveTask` get a `failed` status?
+Answered 2026-11-28 (details in WEB_PORT_PROGRESS.md §4):
+
+1. ~~Local only or remote?~~ **This computer only** (D4).
+2. ~~Shared or separate data dir?~~ **Separate** (D5). Step 3 must not touch the desktop app's data.
+3. ~~Enforce retries/approvals?~~ **Enforce** (D6) — do step 6.2.
+
+Still open — ask at step 6.1: should `HiveTask` get a `failed` status?

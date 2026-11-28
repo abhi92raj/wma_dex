@@ -12,10 +12,10 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 0 | Baseline and tooling | Done (verified) | All gates green 2026-11-28 | Git repo + baseline commit; Electron installed; typechecks green; `test:baseline` added. |
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
-| 3 | Office engine on server | Ready to start | — | Needs D5 answered first. Read B-ENV-4 before touching native modules. |
+| 3 | Office engine on server | Ready to start | — | D5 answered (separate data). Read B-ENV-4 before touching native modules. |
 | 4 | Shared IPC contract | Not started | — | |
 | 5 | Browser replacements | Not started | — | |
-| 6 | Orchestration / observability fixes | Not started | — | Needs D6 answered. |
+| 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
 | 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
 
 Status values: Not started · In progress · Done (reported) · Done (verified) · Blocked.
@@ -104,10 +104,10 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 |---|---|---|---|---|
 | D1 | 2026-11-28 | Reuse the Electron IPC contract over a WS transport, not hand-written REST per call | 221 handlers / 427 API keys; one contract avoids drift | Plan |
 | D2 | 2026-11-28 | Server binds loopback only; token + JSON-only + Origin/Host checks | Server can spawn processes and write files | Plan |
-| D3 | 2026-11-28 | SQLite: `node:sqlite` fallback when `better-sqlite3` won't load under plain Node | `better-sqlite3` has no binary for Node here (B-ENV-4) | Agent — **awaiting user confirmation** |
-| D4 | | Web mode local only, or remote? (plan §7 Q1) | | **Open — user** (current build is local only) |
-| D5 | | Shared or separate data dir for web vs desktop (plan §7 Q2) | | **Open — user, needed before step 3** (currently separate) |
-| D6 | | Retries/approvals enforced? `failed` status? (plan §7 Q3) | | **Open — user, needed before step 6** |
+| D3 | 2026-11-28 | Keep the `node:sqlite` fallback when `better-sqlite3` won't load under plain Node. Web server requires Node ≥ 22.5 | No native build needed today (B-ENV-4) | **User** |
+| D4 | 2026-11-28 | Web mode is **this computer only** (loopback + token). No accounts/TLS. Keep refusing non-loopback binds | Simplest and safest | **User** |
+| D5 | 2026-11-28 | Web and desktop keep **separate** data dirs (`~/.munder-difflin` vs Electron userData). Step 3 must never read or write the desktop app's data | Avoids two apps fighting over one office mid-port | **User** |
+| D6 | 2026-11-28 | **Enforce** approvals and retry limits (plan step 6.2), via the existing `blocked` + `humanQA` / Ask me flow. Whether to add a `failed` task status is still open — ask at step 6.1 | Real control over agent work | **User** |
 | D7 | 2026-11-28 | Unit-test gate is "no new failures vs `test/baseline-failures.txt`" | 97 upstream/env failures make `test:focused` permanently red | Agent |
 | D8 | 2026-11-28 | `tsx` and `concurrently` declared as devDependencies | Server dev/test scripts need them; were installed unsaved and got pruned | Agent |
 | D9 | 2026-11-28 | Don't launch Electron dev against the default profile | User has the desktop app (0.5.10) installed; dev run could touch the real office and start agents | Agent |
@@ -145,7 +145,8 @@ Done:        Installed Git; `git init` + baseline commit; `.gitignore` adds `.to
 Verified:    All gates in §1 pass. Baseline failures proven identical to upstream (swapped the four
              shared files back to the original zip versions, re-ran, compared lists).
 Not verified:Electron app launch (B-ENV-4, D9). Manual browser checks for steps 1–2.
-Next:        User answers D3–D6 and does B-ENV-3. Then step 3.1.
+Next:        D3–D6 answered by the user (see §4). User to do B-ENV-3 (move out of OneDrive).
+             Then step 3.1.
 Watch out:   Plain `npm install` will run `electron-rebuild` and break the web server (B-ENV-4).
 
 ### 2026-11-28 — review session — steps 0–2 (reported by previous agent)
