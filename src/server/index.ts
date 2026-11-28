@@ -104,6 +104,11 @@ async function main(): Promise<void> {
   // ─── 3. HTTP + WebSocket servers ──────────────────────────────────────
   const api = new HttpApi();
   api.configureSecurity({ apiToken, port: API_PORT });
+  // Production (npm run start:web): this server also serves the built app — one port, no Vite.
+  const webDist = process.env.MD_WEB_DIST || join(REPO_ROOT, 'dist', 'web');
+  const servingWeb = process.env.NODE_ENV === 'production' && existsSync(join(webDist, 'index.html'));
+  if (servingWeb) api.serveWebApp(webDist);
+  else if (process.env.NODE_ENV === 'production') console.warn(`[web] ${webDist} has no index.html — run npm run build:web`);
   const ws = new MdWebSocketServer();
 
   const httpServer = await api.listen(API_PORT, API_HOST);
@@ -566,7 +571,8 @@ async function main(): Promise<void> {
   console.log(`  WebSocket:  ws://${API_HOST}:${API_PORT}/ws`);
   console.log(`  Health:     http://${API_HOST}:${API_PORT}/api/health`);
   console.log();
-  console.log(`  Open in browser: http://localhost:3000/?token=${apiToken}`);
+  // Production: the page hands out the token as a cookie, so the URL carries none.
+  console.log(servingWeb ? `  Open in browser: http://127.0.0.1:${API_PORT}/` : `  Open in browser: http://localhost:3000/?token=${apiToken}`);
   console.log();
 
   // ─── Graceful shutdown ────────────────────────────────────────────────

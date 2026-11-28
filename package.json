@@ -34,7 +34,9 @@
     "test:baseline": "node tools/check-test-baseline.cjs",
     "test:baseline:update": "node tools/check-test-baseline.cjs --update",
     "docs:bundle": "node tools/bundle-build-docs.cjs",
-    "docs:map": "node tools/gen-repo-map.cjs"
+    "docs:map": "node tools/gen-repo-map.cjs",
+    "start:web": "node tools/start-web.cjs",
+    "web": "npm run build:web && npm run start:web"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",

@@ -128,6 +128,33 @@ pull the new tag and run the same steps.
 
 Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
 
+## Run in the browser
+
+The same office can also run in a normal browser, served by a small server on your own computer.
+
+```bash
+npm run build:web     # once, and after pulling new code
+npm run start:web     # then open http://127.0.0.1:3001/
+```
+
+`MD_OPEN=1 npm run start:web` opens the browser for you; `MD_API_PORT=4000` picks another port.
+
+- **This computer only.** The server listens on `127.0.0.1` and refuses other hosts. A session
+  token is set as an `HttpOnly`, `SameSite=Strict` cookie when the page loads (never in a URL);
+  every API and WebSocket call needs it, and other websites' requests are refused by origin.
+  Start with `MD_ROTATE_TOKEN=1` to issue a new token.
+- **Its own office.** Data lives in `~/.munder-difflin` (`MD_DATA_DIR` to change), separate from the
+  desktop app. A hive folder open in the desktop app is refused here, and the reverse, so two apps
+  never run one office.
+- **Same engine.** Agents start through the desktop app's own spawn path, so engines, the
+  missing-CLI card, sign-in, Codex folder approvals, hooks and the hive router behave the same.
+- **Not in the browser yet:** Slack, webhooks and Telegram triggers, voice, file uploads and
+  drag-and-drop, moving files to the trash, scheduled missions and context-trigger timers, and the
+  window, updater and login-item controls. Status: [`docs/build/progress.md`](docs/build/progress.md).
+
+Developing the web version: `npm run dev:web` (Vite on :3000 + server on :3001), and the build guide
+in [`BUILD.md`](BUILD.md).
+
 ## Contributing
 
 Start with [`CONTRIBUTING.md`](./CONTRIBUTING.md). Keep `npm run typecheck` green and build new UI

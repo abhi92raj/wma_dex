@@ -12,6 +12,16 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import { URL } from 'node:url';
 import { extractHttpToken, isAllowedHost, isAllowedOrigin, tokensEqual } from './security';
 import { APP_VERSION } from './serverPaths';
+import { existsSync, statSync, createReadStream } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.map': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+  '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
+  '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8'
+};
 
 export type RouteHandler = (
   req: IncomingMessage,
@@ -32,6 +42,17 @@ export class HttpApi {
   private server: Server | null = null;
   private apiToken: string | null = null;
   private apiPort = 3001;
+
+  private staticDir: string | null = null;
+
+  /**
+   * Serve the built web app (dist/web) from this server: one port for UI + API (step 7).
+   * The page sets the session token as an HttpOnly, SameSite=Strict cookie, so no token is ever
+   * put in a URL. Everything under /api still needs the token.
+   */
+  serveWebApp(dir: string): void {
+    this.staticDir = resolve(dir);
+  }
 
   configureSecurity(opts: { apiToken: string; port: number }): void {
     this.apiToken = opts.apiToken;
@@ -131,6 +152,12 @@ export class HttpApi {
       return;
     }
 
+    // The built web app (production): before the token check — loading the page is what hands out the cookie.
+    if (this.staticDir && (req.method === 'GET' || req.method === 'HEAD') && pathname !== '/api' && !pathname.startsWith('/api/') && pathname !== '/ws') {
+      this.serveStatic(req, res, pathname);
+      return;
+    }
+
     // Session token enforcement for all API routes
     if (this.apiToken && !tokensEqual(extractHttpToken(req), this.apiToken)) {
       this.sendError(res, 401, 'Unauthorized');
@@ -190,6 +217,41 @@ export class HttpApi {
     }
 
     this.sendError(res, 404, `Not found: ${pathname}`);
+  }
+
+  private serveStatic(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const root = this.staticDir!;
+    let rel: string;
+    try { rel = decodeURIComponent(pathname); } catch { this.sendError(res, 400, 'Bad path'); return; }
+    if (rel.includes('\0')) { this.sendError(res, 400, 'Bad path'); return; }
+    const target = resolve(join(root, rel));
+    // Never outside dist/web (../, encoded variants, absolute paths).
+    if (target !== root && !target.startsWith(root + sep)) { this.sendError(res, 404, 'Not found'); return; }
+    let file = target;
+    let isFile = false;
+    try { isFile = existsSync(file) && statSync(file).isFile(); } catch { isFile = false; }
+    if (!isFile) {
+      // A missing asset is a 404; any other path is an app route → index.html.
+      if (extname(rel)) { this.sendError(res, 404, 'Not found'); return; }
+      file = join(root, 'index.html');
+      if (!existsSync(file)) { this.sendError(res, 404, 'Web app not built: run npm run build:web'); return; }
+    }
+    const isHtml = extname(file) === '.html';
+    const headers: Record<string, string> = {
+      'Content-Type': MIME[extname(file).toLowerCase()] ?? 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer'
+    };
+    if (isHtml) {
+      headers['Cache-Control'] = 'no-cache';
+      headers['X-Frame-Options'] = 'DENY';
+      if (this.apiToken) headers['Set-Cookie'] = `md_token=${this.apiToken}; HttpOnly; SameSite=Strict; Path=/`;
+    } else if (rel.startsWith('/assets/')) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    }
+    res.writeHead(200, headers);
+    if (req.method === 'HEAD') { res.end(); return; }
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
   }
 
   private readBody(req: IncomingMessage): Promise<unknown> {
