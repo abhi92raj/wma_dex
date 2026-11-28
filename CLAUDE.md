@@ -13,7 +13,10 @@ without breaking the Electron build.
    [docs/build/00-project-brief.md](docs/build/00-project-brief.md) (same rules as this file, for other LLMs).
 3. [docs/build/qa-checklist.md](docs/build/qa-checklist.md) — what "working" means, per feature.
 4. [docs/build/review-and-architecture.md](docs/build/review-and-architecture.md) — original review and architecture (background).
-4. Background only when needed: `docs/ARCHITECTURE.md`, `HIVE.md`, `SPEC.md`, `DESIGN.md`.
+5. [docs/build/repo-guide.md](docs/build/repo-guide.md) + [docs/build/repo-map.md](docs/build/repo-map.md) —
+   **before any code search**: what never to open, line indexes for the big files, search recipes.
+   Search [docs/build/repo-files.md](docs/build/repo-files.md) to find a file by purpose; never read it whole.
+6. Background only when needed: `docs/ARCHITECTURE.md`, `HIVE.md`, `SPEC.md`, `DESIGN.md`.
 
 ## Hard rules
 

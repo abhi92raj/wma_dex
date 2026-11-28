@@ -47,15 +47,21 @@ docs/build/
   step-7-packaging.md
   prompts.md
   progress.md                              ← live status; ALWAYS give to the LLM
+  repo-guide.md                            ← how to find code without scanning (give with any code task)
+  repo-map.md                              ← generated: line indexes for the big files, routes, sizes
+  repo-files.md                            ← generated: every source file + purpose (search, don't read)
   qa-checklist.md
   review-and-architecture.md
-  ALL-IN-ONE.md                            ← generated: every file above in one document
+  ALL-IN-ONE.md                            ← generated: every file above in one document (minus repo-files)
 ```
 
 | Group | File | What it is | Give it to an LLM? |
 |---|---|---|---|
 | **Always** | [00-project-brief.md](docs/build/00-project-brief.md) | Context, architecture, decisions, hard rules, commands, report format | Every session |
 | | [progress.md](docs/build/progress.md) | **Live status**: steps done, environment blockers, known failures, decisions, handoff notes | Every session |
+| **Find code** | [repo-guide.md](docs/build/repo-guide.md) | What never to open, which big files to read only in windows, task → file table, search recipes, token habits | Any code task |
+| | [repo-map.md](docs/build/repo-map.md) | Generated: every IPC channel `name:line` in `index.ts`, method indexes for `hive.ts` & co., all server routes | Any code task |
+| | [repo-files.md](docs/build/repo-files.md) | Generated: all ~550 source files with line count + purpose — **search it** | Only if it can search files |
 | **Setup** | [01-setup-and-gates.md](docs/build/01-setup-and-gates.md) | Requirements, safe package installs, moving out of OneDrive, the 5 gates, manual run, git habits | When it runs commands |
 | **Steps** | [02-verify-steps-0-2.md](docs/build/02-verify-steps-0-2.md) | Hand-check the finished security + terminal work | Task |
 | | [step-3-office-engine.md](docs/build/step-3-office-engine.md) | Run the agent engine on the server | Task |
@@ -98,7 +104,8 @@ docs/build/
    1. `docs/build/00-project-brief.md`
    2. `docs/build/progress.md`
    3. the step file (e.g. `docs/build/step-3-office-engine.md`)
-   4. `docs/build/01-setup-and-gates.md` (if the LLM will run commands)
+   4. `docs/build/repo-guide.md` + `docs/build/repo-map.md` (so it finds code without scanning)
+   5. `docs/build/01-setup-and-gates.md` (if the LLM will run commands)
 4. **Paste the "Start a step" prompt** from `docs/build/prompts.md`.
 5. **If the LLM can't read your files itself** (a chat-only tool), it will ask for specific files;
    paste them. The step files list exactly which source files are needed.

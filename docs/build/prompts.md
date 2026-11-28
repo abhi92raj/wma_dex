@@ -11,6 +11,7 @@ You are working on the Munder Difflin web port. I've attached:
 - 00-project-brief.md (project context and hard rules — follow them exactly)
 - progress.md (current status and the last handoff note)
 - <step file, e.g. step-3-office-engine.md>
+- repo-guide.md + repo-map.md (how to find code without scanning — use them before any search)
 - 01-setup-and-gates.md (commands and the gates every step must pass)
 
 Do only sub-step <n.m> from the step file. Before writing code:

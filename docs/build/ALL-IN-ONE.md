@@ -13,16 +13,18 @@
 1. [BUILD.md](#part-1--buildmd)
 2. [docs/build/00-project-brief.md](#part-2--docsbuild00-project-briefmd)
 3. [docs/build/progress.md](#part-3--docsbuildprogressmd)
-4. [docs/build/01-setup-and-gates.md](#part-4--docsbuild01-setup-and-gatesmd)
-5. [docs/build/02-verify-steps-0-2.md](#part-5--docsbuild02-verify-steps-0-2md)
-6. [docs/build/step-3-office-engine.md](#part-6--docsbuildstep-3-office-enginemd)
-7. [docs/build/step-4-shared-ipc.md](#part-7--docsbuildstep-4-shared-ipcmd)
-8. [docs/build/step-5-browser-replacements.md](#part-8--docsbuildstep-5-browser-replacementsmd)
-9. [docs/build/step-6-orchestration-observability.md](#part-9--docsbuildstep-6-orchestration-observabilitymd)
-10. [docs/build/step-7-packaging.md](#part-10--docsbuildstep-7-packagingmd)
-11. [docs/build/prompts.md](#part-11--docsbuildpromptsmd)
-12. [docs/build/qa-checklist.md](#part-12--docsbuildqa-checklistmd)
-13. [docs/build/review-and-architecture.md](#part-13--docsbuildreview-and-architecturemd)
+4. [docs/build/repo-guide.md](#part-4--docsbuildrepo-guidemd)
+5. [docs/build/repo-map.md](#part-5--docsbuildrepo-mapmd)
+6. [docs/build/01-setup-and-gates.md](#part-6--docsbuild01-setup-and-gatesmd)
+7. [docs/build/02-verify-steps-0-2.md](#part-7--docsbuild02-verify-steps-0-2md)
+8. [docs/build/step-3-office-engine.md](#part-8--docsbuildstep-3-office-enginemd)
+9. [docs/build/step-4-shared-ipc.md](#part-9--docsbuildstep-4-shared-ipcmd)
+10. [docs/build/step-5-browser-replacements.md](#part-10--docsbuildstep-5-browser-replacementsmd)
+11. [docs/build/step-6-orchestration-observability.md](#part-11--docsbuildstep-6-orchestration-observabilitymd)
+12. [docs/build/step-7-packaging.md](#part-12--docsbuildstep-7-packagingmd)
+13. [docs/build/prompts.md](#part-13--docsbuildpromptsmd)
+14. [docs/build/qa-checklist.md](#part-14--docsbuildqa-checklistmd)
+15. [docs/build/review-and-architecture.md](#part-15--docsbuildreview-and-architecturemd)
 
 ---
 
@@ -77,15 +79,21 @@ docs/build/
   step-7-packaging.md
   prompts.md
   progress.md                              ← live status; ALWAYS give to the LLM
+  repo-guide.md                            ← how to find code without scanning (give with any code task)
+  repo-map.md                              ← generated: line indexes for the big files, routes, sizes
+  repo-files.md                            ← generated: every source file + purpose (search, don't read)
   qa-checklist.md
   review-and-architecture.md
-  ALL-IN-ONE.md                            ← generated: every file above in one document
+  ALL-IN-ONE.md                            ← generated: every file above in one document (minus repo-files)
 ```
 
 | Group | File | What it is | Give it to an LLM? |
 |---|---|---|---|
 | **Always** | [00-project-brief.md](docs/build/00-project-brief.md) | Context, architecture, decisions, hard rules, commands, report format | Every session |
 | | [progress.md](docs/build/progress.md) | **Live status**: steps done, environment blockers, known failures, decisions, handoff notes | Every session |
+| **Find code** | [repo-guide.md](docs/build/repo-guide.md) | What never to open, which big files to read only in windows, task → file table, search recipes, token habits | Any code task |
+| | [repo-map.md](docs/build/repo-map.md) | Generated: every IPC channel `name:line` in `index.ts`, method indexes for `hive.ts` & co., all server routes | Any code task |
+| | [repo-files.md](docs/build/repo-files.md) | Generated: all ~550 source files with line count + purpose — **search it** | Only if it can search files |
 | **Setup** | [01-setup-and-gates.md](docs/build/01-setup-and-gates.md) | Requirements, safe package installs, moving out of OneDrive, the 5 gates, manual run, git habits | When it runs commands |
 | **Steps** | [02-verify-steps-0-2.md](docs/build/02-verify-steps-0-2.md) | Hand-check the finished security + terminal work | Task |
 | | [step-3-office-engine.md](docs/build/step-3-office-engine.md) | Run the agent engine on the server | Task |
@@ -128,7 +136,8 @@ docs/build/
    1. `docs/build/00-project-brief.md`
    2. `docs/build/progress.md`
    3. the step file (e.g. `docs/build/step-3-office-engine.md`)
-   4. `docs/build/01-setup-and-gates.md` (if the LLM will run commands)
+   4. `docs/build/repo-guide.md` + `docs/build/repo-map.md` (so it finds code without scanning)
+   5. `docs/build/01-setup-and-gates.md` (if the LLM will run commands)
 4. **Paste the "Start a step" prompt** from `docs/build/prompts.md`.
 5. **If the LLM can't read your files itself** (a chat-only tool), it will ask for specific files;
    paste them. The step files list exactly which source files are needed.
@@ -259,6 +268,10 @@ keeps working unchanged.**
     adding dependencies with native code, anything that affects the desktop app's data.
 12. **Finish every session by updating `docs/build/progress.md`** (status, decisions, known
     failures, handoff note), then run `npm run docs:bundle` to refresh `docs/build/ALL-IN-ONE.md`.
+13. **Don't scan the repo.** Use `docs/build/repo-guide.md` (what never to open, search recipes) and
+    `docs/build/repo-map.md` (line indexes for `index.ts`, `hive.ts`, routes). Never open `node_modules/`,
+    blog/media folders or the i18n `locales/*.json`; read big files (`index.ts`, `hive.ts`, preload) only in
+    line windows. Ask for a path rather than sweeping folders.
 
 ### Commands
 
@@ -433,6 +446,20 @@ Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
 
+#### 2026-11-28 — repo guide session (docs/tooling only, no app code)
+Done:        `docs/build/repo-guide.md` (never-open list with sizes, big files to read in windows,
+             task → file table, search recipes, token habits, paste-ready ignore list).
+             `tools/gen-repo-map.cjs` → `docs/build/repo-map.md` (dir sizes, 20 biggest files, all 221
+             IPC channels as name:line, method indexes for hive.ts / pty.ts / hookServer.ts / config.ts,
+             all server routes, tests) and `docs/build/repo-files.md` (554 source files + purpose).
+             `npm run docs:map`; `docs:bundle` now regenerates the maps first. Brief rule 13, CLAUDE.md,
+             prompts and BUILD.md point to the guide.
+Verified:    Spot-checked map line numbers against the code (pty:spawn, HiveTask, routeOnce); search
+             recipes checked against real names (wakeAgent, en.json key). All doc links resolve.
+Next:        unchanged — 02-verify-steps-0-2.md, then step 4.1.
+Watch out:   Regenerate the maps (`npm run docs:bundle`) after moving handlers in step 4 — the line
+             indexes are the main thing agents will rely on.
+
 #### 2026-11-28 — step 3 session (continued from another agent's uncommitted work)
 Done:        `src/main/office/startOffice.ts` (shared boot sequence; added hooks afterRouter,
              beforeHooks, refreshMemory, afterMemory so Electron keeps its exact order and log lines).
@@ -471,7 +498,394 @@ Verified:    `npm run test:server` 17/17 (re-confirmed in the session above).
 
 ---
 
-# Part 4 — docs/build/01-setup-and-gates.md
+# Part 4 — docs/build/repo-guide.md
+
+## Repo Guide — find things without scanning the repo
+
+**Audience:** any LLM or person working on this repo. **Goal:** spend tokens on the code that
+matters, not on scanning. The repo is ~400 MB tracked (mostly blog/media) plus `node_modules`;
+the code you'll ever need is ~128k lines in `src/`, and any single task touches a few hundred of them.
+
+**How to use, in order:**
+1. Read this guide (≈3k tokens).
+2. Read [`repo-map.md`](./repo-map.md) (generated, ≈6k tokens): directory sizes, biggest files, and
+   **line indexes** for `src/main/index.ts`, `hive.ts`, `pty.ts`, `hookServer.ts`, `config.ts`, plus
+   every server route.
+3. Search [`repo-files.md`](./repo-files.md) (generated, ≈17k tokens — **search it, never read it whole**):
+   every source file with its line count and one-line purpose.
+4. Open only the files/line windows you need (§4 recipes).
+
+Both maps are regenerated by `npm run docs:map` (also part of `npm run docs:bundle`). If a line number
+in a map looks off, the code moved — search for the name instead of guessing.
+
+---
+
+### 1. Never open these (no task in the web port needs them)
+
+| Path | Size | What it is |
+|---|---|---|
+| `node_modules/`, `.tools/node_modules/` | huge | Dependencies. Type questions → read the one `.d.ts` you need, by exact path. |
+| `out/`, `dist/` | build output | Generated by `npm run build` / `build:web`. |
+| `docs/blog/` | 161 MB, 2.5k files | Website blog. |
+| `blog/` | 150 MB, 2.4k files | Blog source. |
+| `docs/media/`, `docs/pr-evidence/`, `docs/evidence/`, `docs/assets/`, `docs/screenshots/`, `docs/hires/`, `docs/r/`, `docs/pro/` | ~80 MB | Images, videos, PR screenshots, marketing. |
+| `landing-remotion/`, `seo/`, `prototypes/`, `evidence/`, `tools/landing-*`, `tools/ph-*`, `tools/mapgen/` | — | Marketing site, video, map generation. |
+| `.claude/skills/` | 13 MB | Unrelated illustration skill (images). |
+| `build/` | icons | electron-builder resources. |
+| `src/renderer/src/assets/` | binary | Fonts, tilesets, sprites. |
+| `src/renderer/src/i18n/locales/*.json` | **120–165 KB each** | Translations. Never open; search for the key (§4). |
+| `package-lock.json` | 456 KB | Lockfile. `npm ls <pkg>` instead. |
+| `CHANGELOG.md` | 120 KB | Release history. Search it for a version or keyword if ever needed. |
+| `docs/build/ALL-IN-ONE.md` | ~130 KB | Bundle of the build docs — a duplicate of files you can open individually. |
+| `docs/build/repo-files.md` | 65 KB | Search only. |
+| `test/baseline-failures.txt` | — | Only `tools/check-test-baseline.cjs` needs it. |
+| `.git/` | — | Use `git log/show/diff` with paths. |
+
+Paste-ready ignore list for tools that support one (e.g. Cursor's `.cursorignore`, Gemini Code
+Assist's `.aiexclude`) — check your tool's docs for the exact file name:
+
+```
+node_modules/
+.tools/node_modules/
+out/
+dist/
+blog/
+docs/blog/
+docs/media/
+docs/pr-evidence/
+docs/evidence/
+docs/assets/
+docs/screenshots/
+docs/hires/
+landing-remotion/
+seo/
+prototypes/
+evidence/
+.claude/skills/
+src/renderer/src/assets/
+src/renderer/src/i18n/locales/
+package-lock.json
+docs/build/ALL-IN-ONE.md
+```
+
+---
+
+### 2. Never read these whole — use the map's line index and read a window
+
+| File | Lines | Use instead |
+|---|---:|---|
+| `src/main/index.ts` | ~8,400 | `repo-map.md` §3 (every IPC channel `name:line`) and its top-level function list. Read ±60 lines around the target. |
+| `src/main/hive.ts` | ~5,600 | `repo-map.md` §4 (types + every `HiveManager` method `name:line`). |
+| `src/preload/index.ts` | ~1,900 | Search the method name (§4). One method is 3–10 lines. |
+| `src/renderer/src/scene/office/OfficeFloor.tsx`, `hooks/useHive.ts`, `store/store.ts`, `components/CommandCenterPanel.tsx`, `components/terminalPool.ts`, `ide/IdePanel.tsx`, `components/SettingsModal.tsx`, `components/AddAgentModal.tsx` | 1,200–2,000 each | Search for the `cth.<method>` call or the component/function name; read the window. |
+| `src/main/config.ts` | ~1,350 | `repo-map.md` §7, or search the config key. |
+| `src/main/pty.ts` | ~1,200 | `repo-map.md` §5. |
+
+Rule of thumb: **a read over ~300 lines needs a reason.** Most edits need 40–150 lines of context.
+
+---
+
+### 3. Where things are (by task)
+
+| If the task is about… | Start at | Then |
+|---|---|---|
+| Web server boot / office start | `src/server/index.ts` | `src/main/office/startOffice.ts` |
+| A REST route | `repo-map.md` §9 (path → `file:line`) | `src/server/routes.ts` |
+| Auth, token, CSRF, Origin | `src/server/security.ts` | `httpApi.ts`, `wsServer.ts` (upgrade) |
+| WebSocket events / RPC | `src/server/wsServer.ts` | `src/renderer/src/api/client.ts` |
+| Terminal output / scrollback | `src/server/scrollback.ts` | `src/main/pty.ts` (`flushOutput`, `safeSend`) |
+| A desktop feature to port (step 4) | `repo-map.md` §3: channel → line in `src/main/index.ts` | preload method (§4 recipe), renderer callers (§4 recipe) |
+| Browser bridge (`window.cth` in browser) | `src/renderer/src/api/client.ts` | `src/preload/index.ts` for the Electron original |
+| Hive: messages, routing, tasks, registry | `repo-map.md` §4 → `src/main/hive.ts` method | `HIVE.md` for the design (11 KB) |
+| Task board / Ask me | `HiveTask`, `HumanQA` in `hive.ts` (map §4) | `components/CommandCenterPanel.tsx` |
+| Config keys / data dir | `src/main/config.ts` | `src/core/paths.ts`, `src/server/serverPaths.ts` |
+| Secrets / keys | `src/core/secrets.ts`, `src/main/sealedStore.ts` | never log values |
+| Host abstraction (Electron vs web) | `src/core/host.ts` | `src/main/electronHost.ts`, `src/server/webHost.ts` |
+| Floor lock (one app per hive) | `src/main/floorLock.ts` (pure Node) | `src/main/floorGate.ts` (Electron dialogs) |
+| Agent hooks from CLIs | `src/core/hookServer.ts` | map §6 |
+| Circuit breaker / control | `src/main/breaker.ts`, `src/main/control.ts` | |
+| Telemetry / cost | `src/main/telemetry.ts` | `src/server/observability.ts` |
+| Orchestration / templates (new) | `src/server/orchestration.ts`, `agentTemplates.ts` | `components/ObservabilityDashboard.tsx` |
+| UI styling | `DESIGN.md` tokens | `src/renderer/src/design/` |
+| Shared types / pure helpers | search `repo-files.md` under `src/shared/` | 130 small files, one concept each |
+| Tests for a module | §4 recipe | `test/*.test.cjs`, `test/server-*.test.mjs` |
+| Project status / rules | `docs/build/progress.md`, `docs/build/00-project-brief.md` | |
+
+Architecture background, only if needed: `docs/ARCHITECTURE.md` (6 KB), `HIVE.md` (11 KB),
+`SPEC.md` (16 KB), `docs/build/review-and-architecture.md`.
+
+---
+
+### 4. Search recipes (cheap, exact)
+
+PowerShell (`Select-String`) shown; `rg`/`grep -n` work the same in Git Bash. Claude Code's Grep tool
+is fastest and respects `.gitignore`.
+
+```powershell
+# Where is IPC channel X handled in Electron main?   (or look it up in repo-map.md §3)
+Select-String src\main\index.ts -Pattern "ipcMain\.(handle|on)\('hive:wake'"
+
+# How does the preload expose method m?  (key definition, 1–10 lines) — e.g. hive:wake is wakeAgent
+Select-String src\preload\index.ts -Pattern "^\s+wakeAgent\s*[:(]"
+
+# Who in the UI calls window.cth.m?
+Select-String -Path src\renderer\src -Recurse -Include *.ts,*.tsx -Pattern "cth\.wakeAgent\b" | Select Path,LineNumber
+
+# Is m mapped in the browser bridge?
+Select-String src\renderer\src\api\client.ts -Pattern "\bwakeAgent\b"
+
+# A HiveManager method body: get its line from repo-map.md §4, then read ~80 lines from there.
+
+# A config key
+Select-String src\main\config.ts -Pattern "orchestratorMaySpawn"
+
+# A translation string — search the English file only, never open it
+Select-String src\renderer\src\i18n\locales\en.json -Pattern "Command Center" | Select -First 5
+
+# Tests that touch a module
+Select-String test\*.cjs -Pattern "floorLock" -List | Select Path
+
+# Which file does X (by purpose)?
+Select-String docs\build\repo-files.md -Pattern "scrollback|floor lock"
+
+# What changed recently (instead of re-reading files)?
+git log --oneline -10 ; git diff --stat HEAD~1
+```
+
+---
+
+### 5. Token budget habits
+
+1. **Map before reading.** `repo-map.md` + `repo-files.md` search answers "where" in one call.
+2. **Read windows, not files.** Use offsets/limits; widen only if the window cuts a function.
+3. **Don't re-read** a file you already have in context unless it changed (check `git status`/`git diff`).
+4. **Search narrowly**: exact names with `\b`, a single directory, `-List` for file lists, `Select -First N`.
+5. **Trust the generated indexes for "where", trust the code for "what".** Verify a line before editing.
+6. **Summaries for big outputs**: pipe long command output through `Select-Object -Last 30` or `grep`
+   (gates print a lot; you need the pass/fail lines).
+7. **Ask the user** for a path rather than scanning, if neither map nor a search finds it.
+8. **Delegate broad sweeps** (if your tool has sub-agents) and keep only the conclusion.
+
+---
+
+### 6. Keeping the maps fresh
+
+- `npm run docs:map` — regenerates `repo-map.md` and `repo-files.md` from the working tree (includes
+  uncommitted new files). Takes ~1 s.
+- `npm run docs:bundle` — runs `docs:map` first, then rebuilds `ALL-IN-ONE.md`.
+- Run it at the end of any session that adds/moves files or changes `index.ts`/`hive.ts` handler
+  layout (the end-of-session routine in `00-project-brief.md` already does, via `docs:bundle`).
+- Generator: `tools/gen-repo-map.cjs`. To index another hot file, add one `methodIndex(...)` line.
+
+---
+
+# Part 5 — docs/build/repo-map.md
+
+## Repo map — where things are (read this instead of scanning)
+
+> **Generated by `tools/gen-repo-map.cjs` — do not edit.** Regenerate: `npm run docs:map`.
+> Generated 2026-11-28 at commit `13a2c3c`.
+> Line numbers drift as code changes — confirm with a search before editing.
+
+### 1. Source directories
+
+| Directory | Files | Lines |
+|---|---:|---:|
+| `src/core/` | 21 | 4,286 |
+| `src/main/` | 120 | 45,457 |
+| `src/preload/` | 2 | 1,934 |
+| `src/renderer/src (root files)` | 2 | 787 |
+| `src/renderer/src/api/` | 1 | 331 |
+| `src/renderer/src/components/` | 162 | 31,876 |
+| `src/renderer/src/design/` | 5 | 508 |
+| `src/renderer/src/hooks/` | 14 | 3,282 |
+| `src/renderer/src/i18n/` | 4 | 265 |
+| `src/renderer/src/ide/` | 27 | 5,210 |
+| `src/renderer/src/integrations/` | 1 | 174 |
+| `src/renderer/src/markdown/` | 4 | 323 |
+| `src/renderer/src/realtime/` | 9 | 2,549 |
+| `src/renderer/src/scene/` | 26 | 7,549 |
+| `src/renderer/src/store/` | 10 | 2,666 |
+| `src/renderer/src/terminal/` | 4 | 224 |
+| `src/server/` | 12 | 2,071 |
+| `src/shared/` | 130 | 18,968 |
+
+### 2. Biggest source files (never read these whole — use the indexes below)
+
+| Lines | File |
+|---:|---|
+| 8373 | `src/main/index.ts` |
+| 5594 | `src/main/hive.ts` |
+| 2002 | `src/renderer/src/scene/office/OfficeFloor.tsx` |
+| 1925 | `src/preload/index.ts` |
+| 1735 | `src/renderer/src/hooks/useHive.ts` |
+| 1454 | `src/renderer/src/components/CommandCenterPanel.tsx` |
+| 1435 | `src/renderer/src/components/terminalPool.ts` |
+| 1435 | `src/renderer/src/store/store.ts` |
+| 1392 | `src/renderer/src/ide/IdePanel.tsx` |
+| 1346 | `src/main/config.ts` |
+| 1280 | `src/renderer/src/components/SettingsModal.tsx` |
+| 1251 | `src/renderer/src/components/AddAgentModal.tsx` |
+| 1194 | `src/main/pty.ts` |
+| 1166 | `src/renderer/src/components/FullscreenTerminal.tsx` |
+| 1098 | `src/core/gitSafe.ts` |
+| 1073 | `src/main/reflect.ts` |
+| 1036 | `src/renderer/src/components/integrations/IntegrationsScreen.tsx` |
+| 992 | `src/renderer/src/scene/office/Character.ts` |
+| 972 | `src/main/git.ts` |
+| 956 | `src/renderer/src/scene/office/portraitArt.ts` |
+
+### 3. `src/main/index.ts` — IPC handlers by group (221 handlers)
+
+Read a window around the lines (e.g. `Read offset=<first> limit=120`), never the whole file.
+
+Groups are not contiguous: use each channel's own line.
+
+| Group | Count | Channels (name:line) |
+|---|---:|---|
+| `ide` | 1 | dirty:1246 |
+| `floor` | 1 | state:2679 |
+| `hire` | 2 | drainPending:4137 openFile:4145 |
+| `appMenu` | 1 | popup:4477 |
+| `window` | 3 | controls:4486 getVisibility:6092 newFloor:6107 |
+| `pty` | 16 | spawn:4563 loginAct:4722 installCli:4746 cliMissingState:4769 cliSetupState:4775 cliSetupStart:4783 cliSetupManual:4839 cliSetupLogin:4844 sleepScreen:4851 write:4860 resize:4871 redraw:4875 kill:4879 list:4899 submit:4945 withdraw:5012 |
+| `codex` | 6 | allowFolder:4796 waitingFolders:4807 allowWaitingFolder:4811 heldFolders:4821 allowedFolders:4827 withdrawFolder:4828 |
+| `hive` | 41 | endedAgents:4902 takeDegraded:5034 registry:5557 renameAgent:5558 setAgentHold:5562 wake:5566 board:5570 tasks:5571 tasksSince:5572 ticketPrefix:5573 tasksArchive:5574 log:5575 memory:5576 inbox:5577 inboxPath:5578 messages:5579 send:5581 addTask:5588 patchTask:5595 patchTasks:5602 answerQuestion:5610 answerQuestions:5616 deleteTask:5623 setArchived:5628 patchAgentRole:5634 archivedAtBoot:5640 heldAtBoot:5641 history:5642 agentUsage:5643 agentContext:5644 agentContextLimit:5650 agentDirectory:5652 memoryStatus:5708 searchMemory:5709 memoryWakeUp:5713 mineNow:5714 wakeText:5923 wakeUnconfirmed:5926 wakeRetry:5928 switchClearGate:5940 codexSizeClearText:5943 |
+| `terminal` | 2 | probe:reply:4910 openAtFolder:5080 |
+| `analytics` | 1 | messageSent:5027 |
+| `session` | 1 | resolveCwd:5039 |
+| `app` | 10 | copyToClipboard:5043 readClipboard:5048 readClipboardSync:5059 confirmClose:6098 cancelClose:6101 resetAll:6113 setNotifications:6205 openExternal:6213 setLoginItem:6222 info:6818 |
+| `dialog` | 2 | chooseFolder:5068 attachFiles:6001 |
+| `integrations` | 10 | list:5093 templates:5096 upsert:5103 setSecret:5104 save:5106 remove:5118 keyCheck:5188 keyCheckAnswer:5189 test:5197 activity:5251 |
+| `providerKey` | 3 | set:5145 has:5151 clear:5153 |
+| `customSecret` | 3 | list:5158 set:5161 remove:5190 |
+| `config` | 11 | get:5259 update:5306 setAgentMcp:5364 setAgentSkillOff:5368 setAgentCodexMemory:5373 skillsOffAtLaunch:5387 saveAvatar:5390 deleteAvatar:5391 ensureHome:5392 changeHome:5406 homeSync:5553 |
+| `integrity` | 2 | issues:5265 reveal:5269 |
+| `graphics` | 3 | status:5284 setMode:5285 restart:5292 |
+| `dev` | 1 | noGod:5305 |
+| `folder` | 1 | state:5399 |
+| `fs` | 11 | revealPath:5510 trash:5531 listDir:5812 readFile:5816 readBinary:5820 writeFile:5824 statAbs:5828 search:5832 mkdir:5836 createFile:5840 rename:5844 |
+| `roster` | 2 | readSync:5552 write:5554 |
+| `tools` | 1 | status:5691 |
+| `skills` | 5 | local:5692 catalog:5697 install:5699 uninstall:5703 reveal:5963 |
+| `memory` | 1 | reflectNow:5715 |
+| `kg` | 7 | status:5717 list:5718 search:5719 get:5723 remove:5724 ingestFiles:5725 addFiles:5975 |
+| `history` | 3 | add:5740 list:5748 search:5750 |
+| `telemetry` | 4 | usage:5753 spans:5754 snapshot:5755 usageLimits:5756 |
+| `control` | 9 | setBreakerState:5759 pause:5763 autoDelivery:5768 resume:5777 gateTool:5782 steer:5787 halt:5793 unhalt:5798 snapshot:5803 |
+| `missions` | 2 | list:5805 save:5806 |
+| `workers` | 3 | history:5810 list:7692 stop:7733 |
+| `git` | 14 | isRepo:5849 mainRepo:5850 branch:5851 status:5852 log:5853 branches:5857 aheadBehind:5858 diff:5859 logGraph:5863 commitFiles:5868 showFile:5872 compareRefs:5876 worktrees:5880 checkout:5881 |
+| `worktrees` | 4 | list:5912 work:5913 size:5914 remove:5915 |
+| `hero` | 1 | payload:5949 |
+| `models` | 1 | catalog:5957 |
+| `clipboard` | 1 | saveImage:6013 |
+| `drop` | 1 | saveFile:6035 |
+| `github` | 2 | issues:6195 ciRuns:6200 |
+| `slack` | 8 | start:6228 stop:6244 status:6251 test:6255 history:6267 replyScriptPath:6279 reply:6282 setConfig:6313 |
+| `triggers` | 2 | getContext:6420 setContext:6421 |
+| `webhooks` | 6 | list:6461 save:6465 delete:6484 generateSecret:6495 status:6523 retry:6534 |
+| `telegram` | 1 | setWebhook:6500 |
+| `triggerHistory` | 3 | list:6542 clear:6543 decide:6561 |
+| `webhook` | 5 | start:6607 stop:6608 status:6610 generateSecret:6613 setConfig:6619 |
+| `realtime` | 3 | setSessionLive:6811 drainCompletions:6828 waitFor:6829 |
+
+#### Top-level functions in `src/main/index.ts`
+
+`launchEnvReady:293` `runCodexDaemonCommand:311` `enableCodexRemoteForSpawn:361` `sendCliMissing:506` `codexAllowedFolders:532` `sendCodexHeld:538` `endCodexHold:543` `codexWaitingList:555` `holdForCodexFolders:564` `probeCodexFolders:572` `commitCodexHold:590` `watchSignIn:617` `endCliSetup:635` `runLoginStep:645` `startAgentAfterSetup:673` `openManualSetup:700` `closeLoginModal:743` `sendCliSetup:748` `standingGoalFromRoster:812` `handoffPathFor:900` `switchFactsFor:904` `switchLeftToWindow:915` `inboxWakeFor:924` `loginPastOnHook:943` `codexSizeHandoffFor:960` `runCodexSizeBeat:971` `clearRequestsDir:995` `askedHandoffFor:1001` `runClearRequests:1012` `compactRequestsDir:1076` `runCompactRequests:1080` `lastSessionPathFor:1144` `lastSessionKept:1148` `saveLastSession:1153` `codexMemoryOn:1166` `reflectSettings:1180` `confirmLosingIdeEdits:1251` `agentSecretsRequest:1382` `teardownPty:1440` `recordWorkerTeardown:1597` `notifyWorkerHistoryUpdated:1612` `informGod:1621` `informTempAsker:1639` `noteCloneSource:1655` `finalizeWorkerWorktree:1679` `workerScratchDir:1761` `removeWorkerScratch:1769` `reportTempEndedByItself:1790` `syncKeepAwake:2022` `clearMissionTimers:2058` `syncMissions:2068` `queueMissionTemp:2075` `fireMission:2090` `startAutomationArming:2138` `stopAutomationArming:2150` `contextRule:2179` `emitContextTrigger:2193` `clearContextTimers:2206` `syncContextTriggers:2213` `captureBootGate:2237` `markStoppedAtBoot:2265` `ensureDefaultMissions:2288` `isFloorQuiet:2377` `lastCoordinationAt:2401` `lastWorkAt:2441` `ptyForAgent:2457` `looksStuck:2465` `buildHeartbeatDigest:2480` `godActionableInboxCount:2519` `reengageGod:2534` `breakerToast:2540` `stopUncounted:2548` `runBreakerBeat:2556` `writeFleetSnapshot:2698` `armHeartbeat:2709` `liveWebContents:2745` `allLiveWebContents:2759` `buildAutonomousRequestProtocol:2815` `slackReplyScriptPath:2848` `secretScriptPath:2858` `skillsResourceDir:2868` `slackReplyConfigPath:2874` `slackDoneNotifiedPath:2880` `slackFilesDir:2885` `loadSlackDoneNotified:2889` `persistSlackDoneNotified:2897` `slackDoneSummary:2914` `pollSlackDoneTasks:2924` `startSlackDoneObserver:2984` `stopSlackDoneObserver:2992` `startSlackServer:3001` `startSlackReplyServer:3049` `stopSlackServer:3074` `slackPollStatePath:3096` `onSlackTransportMessage:3104` `slackSideContext:3183` `resolveSlackTempCwd:3216` `cloneableAgentIds:3245` `inboundTempCwd:3255` `queueTempFor:3267` `slackInboundDeps:3271` `slackReadiness:3314` `slackLog:3333` `startSlackIngestion:3343` `startSlackWay:3356` `stopSlackIngestion:3404` `stopSlackWays:3411` `slackStatusNow:3422` `slackTestNow:3464` `enabledWebhookEndpoints:3540` `hashWebhookToken:3547` `heldTokens:3562` `persistHeldTokens:3572` `pruneHeldTokens:3579` `heldTokenHashFor:3591` `notifyTriggerHistoryUpdated:3598` `dispatchWebhookWork:3614` `logWebhookCall:3711` `logWebhookTaken:3717` `handleWebhookMessage:3740` `lookupWebhookStatus:3792` `seedWebhookOutbound:3840` `pollWebhookDoneTasks:3850` `startWebhookDoneObserver:3890` `stopWebhookDoneObserver:3899` `startWebhookServer:3909` `reconcileWebhookServer:3963` `webhookEndpointUrls:3976` `stopWebhookServer:3986` `clampBounds:4003` `debounce:4020` `floorCascade:4027` `deliverHire:4049` `handleHireLink:4063` `handleDeepLink:4077` `officeTitle:4169` `applyOfficeLabel:4172` `windowFrame:4209` `hideMenuRow:4215` `createWindow:4222` `mainWindowTerminals:4443` `stopMainWindowTerminals:4457` `installAppMenu:4500` `spawnFailReason:4557` `claudeHookTransport:4576` `spawnAgentCore:4598` `keepDemandScreen:4602` `wakeDemand:4664` `demandBeat:4669` `startAgent:4679` `logConnTest:5245` `graphicsStatusView:5279` `updateLocalConfig:5308` `worktreeAdminContext:5896` `teardownAndQuit:6062` `storeMissions:6183` `notifySlackHistoryUpdated:6268` `writeSlackConfig:6316` `connectionSnapshot:6384` `startConnectionRequests:6405` `sanitizeContextRule:6436` `storeWebhooks:6470` `upsertLegacyWebhookTrigger:6641` `spawnRequestsDir:6904` `tempQueues:6916` `tempIdFiled:6931` `tempsStartedBy:6941` `archiveRequest:6951` `workerSignaledDone:6977` `slackAboutOf:7010` `liveSlackThreadOwner:7021` `spawnRequestOrigin:7033` `spawnRequestId:7042` `cloneSourceOf:7051` `sendWaitingInboundToOrchestrator:7067` `hasInboundFallback:7087` `sendInboundFallback:7097` `processSpawnRequest:7136` `workerTokensUsed:7409` `gcPreservedWorktrees:7428` `ephemeralWorkerTick:7479` `startEphemeralWorkerWatcher:7652` `stopEphemeralWorkerWatcher:7659` `bootstrapHiveServices:7780` `nudgeWorker:7918` `runWorkerWakeBeat:7963` `armAlwaysOnBeats:8056` `healthCheckPtys:8095` `onSystemResume:8132`
+
+### 4. `src/main/hive.ts` — types, functions and HiveManager methods (name:line)
+
+`type MessageAct:104` `type SettledInbox:107` `type HiveMessage:119` `type VoiceMessage:143` `type HumanQA:165` `type HumanQARef:186` `type HumanQAChange:189` `type HiveTask:191` `type AgentMeta:222` `type RegistryAgent:236` `type Registry:285` `type SpawnInjection:294` `freezeDeep():317` `stamp():326` `shortRand():330` `isSafeMessageId():338` `ensureMineIgnore():364` `repairLiteralLineBreaksInJsonStrings():386` `readGrokConfigToml():436` `hookWrapperSafe():449` `hookWrapperBody():455` `hookWrapperTargets():461` `shimBundleHash():466` `pruneCrashLogs():479` `type VoiceMessagesOptions:488` `runToEnd():495` `runInSlices():504` `gitDirsOf():524` `gitWorkTreeWritableDirs():558` `inGitWorkTree():572` `userDataDeny():590` `isoTimeOrNull():613` `type HiveManager:619` `integrityIssues:664` `damagedPath:671` `setOtelEndpoint:684` `emitDegraded:690` `degraded:695` `takeDegraded:701` `otelEndpoint:705` `setRuntimeInfo:720` `runtimeInfo:723` `setOrchestratorMaySpawn:733` `orchestratorMaySpawn:736` `setIntegrationsNow:747` `setUsageLimits:756` `limitsLine:761` `setTicketPrefix:775` `ticketMeta:779` `archivedTasks:784` `writeLedger:795` `livePath:804` `keyAgentTasks:817` `root:844` `enabled:848` `agentDir:851` `inboxPath:857` `sockPath:868` `hookBinDir:879` `shimPath:882` `proxyShimPath:889` `nodeLauncherPath:923` `posixLauncherPath:933` `systemNode:951` `refreshNodeLauncher:976` `writeNodeLauncher:983` `nodeLauncher:1006` `nodeCommand:1020` `writeBrokerTools:1054` `runtimeBinDir:1079` `writeRuntimeShims:1086` `writeMempalaceShim:1116` `writeMemoryGateShim:1140` `nodeRun:1152` `nodeRunSh:1167` `nodeRunWindowsHook:1190` `shortenForShell:1214` `windowsHookLine:1252` `writeHookWrapper:1274` `reportHookLine:1299` `takeHookLineNotice:1318` `sweepHookWrappers:1330` `setSharedBinDir:1361` `setSecretHelperPath:1369` `nodeLauncherText:1376` `installSharedShim:1391` `refreshGeneratedDocs:1429` `ensureHive:1438` `cwdValidity:1527` `ensureAgent:1547` `patchAgentRole:1926` `setSleeping:1955` `setDemandWake:1967` `setArchived:1969` `setStopped:1989` `noteEndedOnItsOwn:2012` `migrateArchivedMeaning:2037` `settleInbox:2081` `setAgentHold:2136` `renameAgent:2169` `recordSession:2217` `lastSession:2237` `resumeCandidates:2243` `isRefusedSession:2250` `refuseSession:2260` `sandboxWritableDirs:2287` `hookSettings:2295` `buildDefaultMcpServers:2410` `copyBundledSkills:2453` `startProxyBridgeWithRetry:2482` `startProxyBridge:2497` `stopProxyBridge:2553` `stopAllProxyBridges:2561` `memoryNoticeDue:2569` `identityText:2576` `sessionIdentity:2591` `injectedPrompt:2620` `normalize:2802` `deliver:2834` `bounceToGod:2853` `send:2865` `routeMessage:2872` `setQuietDone:2995` `isQuietDone:2998` `setFounderTurn:3006` `isFounderTurn:3009` `setTerminalUp:3016` `hasNoSession:3020` `emitMessage:3027` `emitTerminalHandoff:3043` `startRouter:3070` `stopRouter:3076` `routeOnce:3080` `registry:3153` `board:3168` `tasks:3180` `tasksSince:3187` `ledgerNow:3192` `tasksArchive:3220` `applyTaskHygiene:3230` `appendBoardArchive:3256` `hygieneState:3269` `setHygieneState:3275` `writeTasks:3298` `readLedgerForWrite:3324` `addTask:3342` `patchTask:3352` `patchTasks:3372` `answerQuestions:3401` `deleteTask:3449` `memory:3458` `hasMemory:3468` `memoryIndexRows:3482` `inbox:3510` `voiceMessages:3530` `warmMailboxes:3536` `inboxBacklog:3609` `installAgyHooks:3626` `repairAgyHooks:3678` `installGeminiHooks:3693` `installCodexHooks:3746` `exposeCodexDataDirs:3867` `moveCodexDataDir:3874` `exposeCodexDataDir:3884` `removeExposedCodexData:3945` `installPiHooks:3986` `installOpenCodePlugin:4023` `installCrushConfig:4077` `installGrokHooks:4116` `writeFleetSnapshot:4157` `isGod:4164` `rosterContext:4194` `logTail:4272` `listMessages:4286` `recordAgentExit:4360` `appendLog:4410` `appendCostLedger:4433` `writeJson:4460` `authorityShape:4464` `atomicWriteJson:4471` `gitInitSync:4510` `prepareRepo:4576` `commit:4614` `flushCommits:4625` `waitCommitQueue:4631` `scanCommitsAtStart:4642` `drainCommitsForQuit:4650` `dropCommits:4657` `clearStaleLock:4661` `renderCommandsMd():4684` `setTimeout:5003` `hookFrameBytes():5020` `fitFrame():5035` `fitFrame:5091` `post():5143` `firstDefined():5152` `piField():5155` `piToolName():5158` `piToolInput():5162` `piToolPayload():5165` `register():5172` `post():5202` `trimSlash():5260` `ctxSize():5263` `emit():5273` `fitFrame:5274` `armStop():5283` `cancelStop():5291` `safeArgs():5293` `parseAndEmit():5300` `cancelStop:5410` `fitFrame:5492` `fitFrame:5568`
+
+### 5. `src/main/pty.ts` — PtyManager (name:line)
+
+`withHiveRuntimeFallback():25` `type PtyExitInfo:49` `type SpawnOptions:100` `buildCmdCommandLine():160` `type NpmShimTarget:175` `parseNpmCmdShim():247` `validCell():358` `dropPendingPtyWrites():383` `forceClosePty():416` `type PtyManager:430` `attachWebContents:468` `setLedger:474` `forgetPid:478` `countByOwner:484` `killByOwner:493` `reapDeadSessions:518` `setExitHandler:551` `setDataHook:561` `queueOutput:574` `flushOutput:585` `dropOutput:594` `safeSend:603` `childEnv:619` `forgetLookups:630` `isCommandAvailable:635` `commandPath:643` `resolveCommand:662` `resolveCommandUncached:675` `resolveWindowsShimSpawn:740` `spawn:782` `write:995` `gridFor:1008` `wantedGrid:1015` `resize:1024` `redraw:1055` `kill:1081` `list:1102` `info:1116` `sendToOwner:1124` `tail:1138` `lastOutputAt:1143` `idleFor:1149` `killAll:1168`
+
+### 6. `src/core/hookServer.ts` — HookServer (name:line)
+
+`type HookSocketHealth:81` `type HookUsageEvent:121` `type HookServer:125` `setUsageObserver:216` `setFactsObserver:224` `setRateLimitsObserver:230` `start:233` `health:239` `ensureListening:259` `bind:285` `fail:352` `serve:375` `probe:415` `detach:445` `stop:462` `startHttp:478` `httpEndpoint:496` `stopHttp:501` `httpTokenOk:507` `onHttp:515` `transcriptPath:568` `contextFor:574` `handle:578` `notify:881` `setNotifier:892` `emitControl:898` `steerLanded:904` `emit:909`
+
+### 7. `src/main/config.ts` — config read/write (name:line)
+
+`type ScheduledMission:39` `type CircuitBreakerConfig:158` `type KnowledgeGraphConfig:177` `type HarnessConfig:184` `configPath():619` `configFileStamp():628` `withTriggerDefaults():652` `withResponseStyleDefault():698` `withOpus55Default():720` `migrateOpus55Default():726` `migrateTempsOnV053():741` `migrateTriggersV1():772` `withCompactBarV056():827` `migrateCompactBarV056():838` `configIntegrityIssues():868` `readConfig:869` `configDamagedPath():874` `readConfig:875` `readWhole():879` `readConfig():918` `normalizeStoredHomes():930` `probeHive():946` `pruneRecentHivesOnDisk():959` `writeConfig:964` `onConfigWritten():976` `persistConfig():981` `mkdirSync:991` `writeConfig():1019` `setGraphicsMode():1061` `allowCodexLayerFolders():1068` `withdrawCodexLayerFolder():1077` `setAgentTokenCap():1086` `setAgentMcp():1104` `setAgentSkillOff():1118` `setAgentCodexMemory():1130` `setAgentCustomMcp():1143` `saveAvatar():1155` `deleteAvatar():1180` `sanitizeAvatars():1188` `resetConfig():1201` `persistConfig:1203` `type RoleHint:1220` `modelForRole():1231` `ensureHarnessHome():1249` `ensureClaudeGlobalPermissions():1266` `ensureClaudeProjectTrust():1297` `ensureClaudePermissionsAccepted():1337` `ensureClaudeGlobalPermissions:1342`
+
+### 8. `src/preload/index.ts` — the IPC contract
+
+235 invoke/send channels, 38 fixed event channels (plus templated ones like `pty:data:${id}`).
+Find a method: `Select-String src/preload/index.ts -Pattern "^\s+<methodName>\s*[:(]"`.
+
+### 9. Web server REST routes (58)
+
+| Method | Path | Where |
+|---|---|---|
+| GET | `/api/config` | src/server/routes.ts:63 |
+| PATCH | `/api/config` | src/server/routes.ts:76 |
+| POST | `/api/config/harness-home` | src/server/routes.ts:91 |
+| GET | `/api/office/status` | src/server/routes.ts:104 |
+| POST | `/api/config/folder-state` | src/server/routes.ts:108 |
+| GET | `/api/providers` | src/server/routes.ts:121 |
+| GET | `/api/pty/list` | src/server/routes.ts:133 |
+| POST | `/api/pty/write` | src/server/routes.ts:137 |
+| POST | `/api/pty/resize` | src/server/routes.ts:142 |
+| POST | `/api/pty/kill` | src/server/routes.ts:147 |
+| POST | `/api/pty/spawn` | src/server/routes.ts:152 |
+| POST | `/api/pty/redraw` | src/server/routes.ts:165 |
+| GET | `/api/pty/:id/scrollback` | src/server/routes.ts:170 |
+| GET | `/api/hive/registry` | src/server/routes.ts:180 |
+| GET | `/api/hive/tasks` | src/server/routes.ts:184 |
+| GET | `/api/hive/board` | src/server/routes.ts:188 |
+| GET | `/api/hive/log` | src/server/routes.ts:192 |
+| GET | `/api/hive/messages/:agentId` | src/server/routes.ts:197 |
+| GET | `/api/hive/memory/:agentId` | src/server/routes.ts:201 |
+| POST | `/api/hive/dispatch` | src/server/routes.ts:205 |
+| POST | `/api/hive/task` | src/server/routes.ts:218 |
+| PATCH | `/api/hive/task/:taskId` | src/server/routes.ts:234 |
+| DELETE | `/api/hive/task/:taskId` | src/server/routes.ts:250 |
+| POST | `/api/hive/agent/:agentId/role` | src/server/routes.ts:254 |
+| POST | `/api/hive/agent/:agentId/rename` | src/server/routes.ts:259 |
+| POST | `/api/hive/agent/:agentId/hold` | src/server/routes.ts:264 |
+| GET | `/api/memory/status` | src/server/routes.ts:275 |
+| POST | `/api/memory/search` | src/server/routes.ts:279 |
+| GET | `/api/knowledge/status` | src/server/routes.ts:290 |
+| POST | `/api/knowledge/search` | src/server/routes.ts:294 |
+| GET | `/api/knowledge/docs` | src/server/routes.ts:307 |
+| POST | `/api/knowledge/ingest-text` | src/server/routes.ts:311 |
+| POST | `/api/knowledge/ingest-file` | src/server/routes.ts:316 |
+| DELETE | `/api/knowledge/doc/:docId` | src/server/routes.ts:321 |
+| GET | `/api/telemetry/snapshot` | src/server/routes.ts:331 |
+| GET | `/api/telemetry/spans/:agentId` | src/server/routes.ts:335 |
+| GET | `/api/observability/activity` | src/server/routes.ts:345 |
+| GET | `/api/observability/tasks/:taskId/trace` | src/server/routes.ts:355 |
+| GET | `/api/observability/communications` | src/server/routes.ts:359 |
+| GET | `/api/observability/failures` | src/server/routes.ts:363 |
+| GET | `/api/observability/usage` | src/server/routes.ts:367 |
+| GET | `/api/agents/templates` | src/server/routes.ts:377 |
+| POST | `/api/agents/templates` | src/server/routes.ts:381 |
+| DELETE | `/api/agents/templates/:id` | src/server/routes.ts:385 |
+| GET | `/api/orchestration/graph` | src/server/routes.ts:389 |
+| POST | `/api/orchestration/task/:taskId/retry` | src/server/routes.ts:393 |
+| POST | `/api/orchestration/task/:taskId/approval` | src/server/routes.ts:408 |
+| POST | `/api/git/status` | src/server/routes.ts:435 |
+| POST | `/api/git/log` | src/server/routes.ts:441 |
+| POST | `/api/git/branches` | src/server/routes.ts:447 |
+| POST | `/api/git/diff` | src/server/routes.ts:453 |
+| POST | `/api/fs/list` | src/server/routes.ts:470 |
+| POST | `/api/fs/read` | src/server/routes.ts:476 |
+| POST | `/api/fs/write` | src/server/routes.ts:482 |
+| POST | `/api/fs/search` | src/server/routes.ts:488 |
+| GET | `/api/db/command-history` | src/server/routes.ts:500 |
+| POST | `/api/db/command-history` | src/server/routes.ts:506 |
+| GET | `/api/version` | src/server/index.ts:293 |
+
+### 10. Tests
+
+- 115 unit test files: `test/*.test.cjs` (gate: `npm run test:baseline`). Find tests for a module: `Select-String test/*.cjs -Pattern "<module>" -List`.
+- 4 server test files: `test/server-api.test.mjs`, `test/server-hive.test.mjs`, `test/server-pty.test.mjs`, `test/server-security.test.mjs` (`npm run test:server`, filter with `MD_TEST_FILTER`).
+
+---
+
+# Part 6 — docs/build/01-setup-and-gates.md
 
 ## 01 — Setup, Safe Installs and Gates
 
@@ -601,7 +1015,7 @@ stored for the tab and removed from the address bar.
 
 ---
 
-# Part 5 — docs/build/02-verify-steps-0-2.md
+# Part 7 — docs/build/02-verify-steps-0-2.md
 
 ## 02 — Verify Steps 0–2 (security + terminals)
 
@@ -667,7 +1081,7 @@ Any failure → don't start step 3; fix it first (it's a step 1/2 bug).
 
 ---
 
-# Part 6 — docs/build/step-3-office-engine.md
+# Part 8 — docs/build/step-3-office-engine.md
 
 ## Step 3 — Run the agent engine (the "office") on the web server
 
@@ -821,7 +1235,7 @@ Many UI parts will still be blank — that's step 4. Only the engine is in scope
 
 ---
 
-# Part 7 — docs/build/step-4-shared-ipc.md
+# Part 9 — docs/build/step-4-shared-ipc.md
 
 ## Step 4 — Shared IPC contract (every desktop feature callable from the browser)
 
@@ -1002,7 +1416,7 @@ desktop handler does.
 
 ---
 
-# Part 8 — docs/build/step-5-browser-replacements.md
+# Part 10 — docs/build/step-5-browser-replacements.md
 
 ## Step 5 — Browser replacements for desktop-only features
 
@@ -1076,7 +1490,7 @@ Center, file editor, git panel.
 
 ---
 
-# Part 9 — docs/build/step-6-orchestration-observability.md
+# Part 11 — docs/build/step-6-orchestration-observability.md
 
 ## Step 6 — Fix and finish orchestration + observability
 
@@ -1182,7 +1596,7 @@ Use the existing "Ask me" flow; don't build a second approval UI.
 
 ---
 
-# Part 10 — docs/build/step-7-packaging.md
+# Part 12 — docs/build/step-7-packaging.md
 
 ## Step 7 — Production packaging and docs
 
@@ -1273,7 +1687,7 @@ breaks the web server.
 
 ---
 
-# Part 11 — docs/build/prompts.md
+# Part 13 — docs/build/prompts.md
 
 ## Prompts — copy, fill in the `<…>`, paste into any LLM
 
@@ -1288,6 +1702,7 @@ You are working on the Munder Difflin web port. I've attached:
 - 00-project-brief.md (project context and hard rules — follow them exactly)
 - progress.md (current status and the last handoff note)
 - <step file, e.g. step-3-office-engine.md>
+- repo-guide.md + repo-map.md (how to find code without scanning — use them before any search)
 - 01-setup-and-gates.md (commands and the gates every step must pass)
 
 Do only sub-step <n.m> from the step file. Before writing code:
@@ -1380,7 +1795,7 @@ Run `npm run docs:bundle`, then commit with message `web: step <n.m> <summary>` 
 
 ---
 
-# Part 12 — docs/build/qa-checklist.md
+# Part 14 — docs/build/qa-checklist.md
 
 ## Web Port — QA Feature Checklist
 
@@ -1679,7 +2094,7 @@ Console / server log: <paste, with tokens and keys removed>
 
 ---
 
-# Part 13 — docs/build/review-and-architecture.md
+# Part 15 — docs/build/review-and-architecture.md
 
 ## Web Port — Status Review & Detailed Implementation Plan
 

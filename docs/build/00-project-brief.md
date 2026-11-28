@@ -71,6 +71,10 @@ keeps working unchanged.**
     adding dependencies with native code, anything that affects the desktop app's data.
 12. **Finish every session by updating `docs/build/progress.md`** (status, decisions, known
     failures, handoff note), then run `npm run docs:bundle` to refresh `docs/build/ALL-IN-ONE.md`.
+13. **Don't scan the repo.** Use `docs/build/repo-guide.md` (what never to open, search recipes) and
+    `docs/build/repo-map.md` (line indexes for `index.ts`, `hive.ts`, routes). Never open `node_modules/`,
+    blog/media folders or the i18n `locales/*.json`; read big files (`index.ts`, `hive.ts`, preload) only in
+    line windows. Ask for a path rather than sweeping folders.
 
 ## Commands
 

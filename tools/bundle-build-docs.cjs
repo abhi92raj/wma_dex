@@ -13,10 +13,15 @@ const DIR = join(ROOT, 'docs', 'build');
 const OUT = join(DIR, 'ALL-IN-ONE.md');
 
 // Reading order. Any other .md in docs/build is appended (sorted) so nothing is ever left out.
+// The repo maps are regenerated first, so the bundle never carries stale line numbers.
+require('./gen-repo-map.cjs');
+
 const ORDER = [
   'BUILD.md',
   'docs/build/00-project-brief.md',
   'docs/build/progress.md',
+  'docs/build/repo-guide.md',
+  'docs/build/repo-map.md',
   'docs/build/01-setup-and-gates.md',
   'docs/build/02-verify-steps-0-2.md',
   'docs/build/step-3-office-engine.md',
@@ -29,7 +34,8 @@ const ORDER = [
   'docs/build/review-and-architecture.md'
 ];
 const extras = readdirSync(DIR)
-  .filter((f) => f.endsWith('.md') && f !== 'ALL-IN-ONE.md')
+  // repo-files.md is a 65 KB search index — kept out of the bundle on purpose.
+  .filter((f) => f.endsWith('.md') && f !== 'ALL-IN-ONE.md' && f !== 'repo-files.md')
   .map((f) => `docs/build/${f}`)
   .filter((f) => !ORDER.includes(f))
   .sort();

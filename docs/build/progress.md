@@ -139,6 +139,20 @@ Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
 
+### 2026-11-28 — repo guide session (docs/tooling only, no app code)
+Done:        `docs/build/repo-guide.md` (never-open list with sizes, big files to read in windows,
+             task → file table, search recipes, token habits, paste-ready ignore list).
+             `tools/gen-repo-map.cjs` → `docs/build/repo-map.md` (dir sizes, 20 biggest files, all 221
+             IPC channels as name:line, method indexes for hive.ts / pty.ts / hookServer.ts / config.ts,
+             all server routes, tests) and `docs/build/repo-files.md` (554 source files + purpose).
+             `npm run docs:map`; `docs:bundle` now regenerates the maps first. Brief rule 13, CLAUDE.md,
+             prompts and BUILD.md point to the guide.
+Verified:    Spot-checked map line numbers against the code (pty:spawn, HiveTask, routeOnce); search
+             recipes checked against real names (wakeAgent, en.json key). All doc links resolve.
+Next:        unchanged — 02-verify-steps-0-2.md, then step 4.1.
+Watch out:   Regenerate the maps (`npm run docs:bundle`) after moving handlers in step 4 — the line
+             indexes are the main thing agents will rely on.
+
 ### 2026-11-28 — step 3 session (continued from another agent's uncommitted work)
 Done:        `src/main/office/startOffice.ts` (shared boot sequence; added hooks afterRouter,
              beforeHooks, refreshMemory, afterMemory so Electron keeps its exact order and log lines).
