@@ -84,30 +84,26 @@ uses `pending`, `in_progress`, `running`, `failed`, `owner`. Results: all worklo
 **C2 — Retries/approvals are cosmetic.** `retries`, `maxRetries`, `approvalRequired`,
 `approvalStatus` are just merged into the card by `patchTask` (`hive.ts:3352`); nothing reads them.
 
-**C3 — [PARTIALLY CLOSED in Step 0] Typecheck.**
-- `tsconfig.server.json`: **PASSES (0 errors)** — fixed `sample.input/output/usd` in `src/server/index.ts`, `Uint8Array` in `src/main/fs.ts`, duplicate `setExitHandler`, and unused imports.
-- `tsconfig.web.json`: **GAP** — `client.ts` and `@types/react-dom` fixed, but `src/preload/index.ts` still imports `'electron'` (missing because `electron` devDependency is skipped without `git` for `@electron/node-gyp`). Will resolve cleanly when Step 4 extracts `src/preload/cthApi.ts` with zero `electron` imports.
+**C3 — [CLOSED 2026-11-28] Typecheck.** `typecheck:node`, `typecheck:web` and `typecheck:server`
+all pass now that the `electron` devDependency is installed. (Step 4.1 still removes the
+`electron` import from the shared preload API on purpose.)
 
 **C4 — [CLOSED in Step 2] Output dropped with no browser connected.**
 Fixed: `broadcastOwner().isDestroyed()` returns `false` and `ScrollbackBuffer` (`src/server/scrollback.ts`) captures up to 256 KB per PTY id for reconnect replay.
 
-### Gaps Observed on Current Windows Environment
-- `git` CLI is not installed on PATH on this machine (`git` commands and git-dependent `test/worktree-deps.test.cjs` fail with `ENOENT`), so Step 0.1 (`git init` / commits) is deferred until `git` is available.
-- `electron` devDependency cannot be installed cleanly without `git` due to `@electron/node-gyp@git+ssh://...`; `npm run typecheck:node` and `test/agent-token-cap.test.cjs` require `electron` types/module.
-- `npm run test:focused` also has a pre-existing assertion mismatch in `test/agent-provider.test.cjs` (`'-i' !== '-p'`).
-- **Step 0 — DONE** (0.2, 0.3 partial, 0.4 `tools/run-server-tests.cjs` + `npm run test:server`; 0.1 deferred due to missing `git`).
-- **Step 1 — DONE** (1.1–1.6 complete; 5/5 security tests pass).
-- **Step 2 — DONE** (2.1–2.4 complete; PTY streaming + scrollback test passes).
+### Environment gaps
+
+Moved to [WEB_PORT_PROGRESS.md](./WEB_PORT_PROGRESS.md) §2 (status lives there, not here).
 
 ### Minor
 
-- `ptyManager.setExitHandler` is set twice (`server/index.ts:88` and `:158`); the second wins.
-- Unused imports in `server/index.ts`: `writeConfig`, `ensureHarnessHome`, `createSpawnAgent`, `REPO_ROOT`.
-- Header comment says `node --loader ts-node/esm`; the real command is `npm run dev:server`.
-- `/api/health` is checked after the route loop and uses `require()`; breaks in a bundled ESM build.
-- Observability is in memory only (2,000 events, lost on restart).
-- The secret key is plaintext hex beside the data; web and desktop use different data dirs.
-- The folder is **not a git repository**.
+- ~~Duplicate `setExitHandler`, unused imports, `ts-node` header comment~~ — fixed in step 0.
+- ~~`/api/health` dead second handler + `require('../../package.json')` in 3 places~~ — fixed
+  2026-11-28; version now comes from `APP_VERSION` in `serverPaths.ts`.
+- ~~Not a git repository~~ — fixed 2026-11-28 (Git installed, baseline commit made).
+- Observability is in memory only (2,000 events, lost on restart) — step 6.3.
+- The secret key is plaintext hex beside the data; web and desktop use different data dirs — D5.
+- `REPO_ROOT`/`APP_VERSION` derive from `__dirname`; revisit when bundling in step 7.1.
 
 ---
 
@@ -144,11 +140,16 @@ Rules:
 **Gate for every step** (run all, all must pass before moving on):
 
 ```powershell
-npm run typecheck
-npx tsc --noEmit -p tsconfig.server.json
-npm run test:focused
-npm run test:server        # added in step 0
+npm run typecheck          # Electron: node + web
+npm run typecheck:server
+npm run test:baseline      # unit suite: passes when no test fails outside test/baseline-failures.txt
+npm run test:server        # isolated temp data dir + port
+npm run build              # Electron production build still compiles
 ```
+
+`npm run test:focused` always fails (97 known upstream/environment failures, identical with or
+without the web-port changes — see WEB_PORT_PROGRESS.md §3). Use `test:baseline` as the gate.
+Only run `test:baseline:update` when a failure was deliberately fixed, and say so in the progress log.
 
 Commit after each sub-step with a message naming the step (e.g. `web: step 2.1 pty channel fix`).
 

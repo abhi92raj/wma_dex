@@ -11,6 +11,7 @@
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import { URL } from 'node:url';
 import { extractHttpToken, isAllowedHost, isAllowedOrigin, tokensEqual } from './security';
+import { APP_VERSION } from './serverPaths';
 
 export type RouteHandler = (
   req: IncomingMessage,
@@ -126,7 +127,7 @@ export class HttpApi {
 
     // Health check (unauthenticated)
     if (pathname === '/api/health' && req.method === 'GET') {
-      this.sendJson(res, 200, { ok: true, version: require('../../package.json').version });
+      this.sendJson(res, 200, { ok: true, version: APP_VERSION });
       return;
     }
 
@@ -185,12 +186,6 @@ export class HttpApi {
         console.error(`[http] ${req.method} ${pathname} error:`, err);
         this.sendError(res, 500, err instanceof Error ? err.message : 'Internal server error');
       }
-      return;
-    }
-
-    // Health check
-    if (pathname === '/api/health') {
-      this.sendJson(res, 200, { ok: true, version: require('../../package.json').version });
       return;
     }
 

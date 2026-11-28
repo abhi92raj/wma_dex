@@ -44,10 +44,18 @@ without breaking the Electron build.
 |---|---|
 | Electron typecheck | `npm run typecheck` |
 | Server typecheck | `npm run typecheck:server` |
-| Unit tests | `npm run test:focused` |
+| Unit tests (gate: no new failures vs `test/baseline-failures.txt`) | `npm run test:baseline` |
+| Electron build compiles | `npm run build` |
 | Server tests (isolated temp data dir + port) | `npm run test:server` |
 | Dev server / web UI | `npm run dev:server` (:3001), `npm run dev:web:vite` (:3000), or `npm run dev:web` |
 | Electron app | `npm run dev` |
+
+**Installing packages:** never run a plain `npm install` — its postinstall rebuilds `node-pty` for
+Electron and breaks the web server. Follow `docs/WEB_PORT_PROGRESS.md` §2a, and always use
+`--save`/`--save-dev`.
+
+**Don't launch the Electron app** (`npm run dev`) against the default profile: the user has the
+desktop app installed with a real office.
 
 Before starting a server, check ports: `Get-NetTCPConnection -LocalPort 3001,3000 -State Listen`.
 Stop servers you started when you're done.

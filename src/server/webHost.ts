@@ -9,8 +9,7 @@ import type { OfficeHost } from '../core/host';
 import { readConfig } from '../main/config';
 import type { WsBroadcaster } from './wsServer';
 
-// Read version from package.json
-const pkg = require('../../package.json');
+import { APP_VERSION } from './serverPaths';
 
 export function createWebHost(wiring: {
   /** Broadcast a floor event to all connected WebSocket clients. */
@@ -19,7 +18,7 @@ export function createWebHost(wiring: {
   notify: (title: string, body: string) => void;
 }): OfficeHost {
   return {
-    version: pkg.version,
+    version: APP_VERSION,
     packaged: false, // A web server is always a "dev" run
     harnessHome: () => readConfig().harnessHome,
     readConfig,

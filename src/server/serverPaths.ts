@@ -109,4 +109,13 @@ export function loadOrCreateApiToken(): string {
   return token;
 }
 
+/** The app version from the repo's package.json. One place, so a bundled build only changes this. */
+export const APP_VERSION: string = (() => {
+  try {
+    return String(JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).version ?? '0.0.0');
+  } catch {
+    return '0.0.0';
+  }
+})();
+
 export { userData, REPO_ROOT };

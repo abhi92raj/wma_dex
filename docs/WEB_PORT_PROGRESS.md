@@ -9,72 +9,117 @@ instructions only; don't write status into it. Update this file at the end of ev
 
 | Step | Title | Status | Exit gate | Notes |
 |---|---|---|---|---|
-| 0 | Baseline and tooling | Partly done | Partial | 0.1 git deferred (git not installed). 0.3 web typecheck still fails on `electron` import in preload. |
-| 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 once git baseline exists. |
-| 2 | Terminals | Done (reported) | `test:server` PTY test passes | Manual browser check (type `dir`, refresh) not recorded. |
-| 3 | Office engine on server | **Blocked** | — | Do not start until blockers B-ENV-1 and B-ENV-2 are cleared (see §2). |
+| 0 | Baseline and tooling | Done (verified) | All gates green 2026-11-28 | Git repo + baseline commit; Electron installed; typechecks green; `test:baseline` added. |
+| 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
+| 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
+| 3 | Office engine on server | Ready to start | — | Needs D5 answered first. Read B-ENV-4 before touching native modules. |
 | 4 | Shared IPC contract | Not started | — | |
 | 5 | Browser replacements | Not started | — | |
-| 6 | Orchestration / observability fixes | Not started | — | Needs answer to open question 3. |
-| 7 | Packaging and docs | Not started | — | |
+| 6 | Orchestration / observability fixes | Not started | — | Needs D6 answered. |
+| 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
 
 Status values: Not started · In progress · Done (reported) · Done (verified) · Blocked.
 "Verified" means the exit gate **and** the matching QA checklist sections passed and were recorded.
 
+### Gate results — 2026-11-28 (after environment fixes)
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` (node + web) | Pass |
+| `npm run typecheck:server` | Pass |
+| `npm run test:baseline` | Pass — 803/911, 97 known failures, 0 new |
+| `npm run test:server` | Pass — 17/17 |
+| `npm run build` (Electron) | Pass |
+| `npm run build:web` | Pass |
+
 ---
 
-## 2. Environment blockers (fix before step 3)
+## 2. Environment blockers
 
-Step 3 and 4 refactor the 8,400-line `src/main/index.ts`. Without these, there's no safety net.
+| ID | Problem | Status | Fix / notes |
+|---|---|---|---|
+| B-ENV-1 | `git` not installed | **Fixed** 2026-11-28 | Git for Windows 2.56.1 installed (winget). Repo initialised on `main`; baseline commit `1aafb95`. Local repo identity set (not global). |
+| B-ENV-2 | `electron` devDependency missing | **Fixed** 2026-11-28 | Installed with `npm install --ignore-scripts --allow-git=all` and a one-off HTTPS rewrite for `@electron/node-gyp` (see §2a). Electron binary downloaded. All typechecks and `npm run build` pass. |
+| B-ENV-3 | Repo lives under OneDrive | **Open — user** | OneDrive locked files during install (`EPERM` on `node_modules/.tsx-*`). Move to e.g. `C:\dev\munder-difflin` (see §2b), or exclude the folder from sync. |
+| B-ENV-4 | One `node_modules`, two native ABIs | **Open — known** | `node-pty` is built for plain Node (ABI 137), so the web server works but `npm run dev` (Electron) would fail to load it. `better-sqlite3` has no compiled binary at all (server uses the `node:sqlite` fallback; Electron dev would fail). Running the normal `postinstall` (`electron-rebuild -f`) flips `node-pty` to Electron's ABI and **breaks the web server**. Proper fix is plan step 7.3. Until then: don't run plain `npm install`; see §2a. |
+| B-ENV-5 | Symlink tests need permission | Open — optional | 13 unit tests fail with `EPERM: symlink`. Turning on Windows **Developer Mode** (Settings → System → For developers) lets them run. Not required for the port. |
 
-| ID | Problem | Effect | Fix | Owner |
-|---|---|---|---|---|
-| B-ENV-1 | `git` is not installed on this machine | No checkpoints or diffs; can't roll back a bad refactor; `test/worktree-deps.test.cjs` fails | Install Git for Windows, restart terminal, then do plan step 0.1 (`git init`, baseline commit) | User |
-| B-ENV-2 | `electron` devDependency not installed (its install needs git, via `@electron/node-gyp`) | `npm run typecheck:node` and Electron launch can't run, so the **"Electron must keep working" rule can't be checked** | After B-ENV-1: `npm install`, then confirm `npm run typecheck` and `npm run dev` work | Agent |
-| B-ENV-3 | Project lives under OneDrive (`Documents\…`) | OneDrive sync fights with `node_modules`, `.git`, SQLite and file watchers: locked files, slow installs, sync conflicts | Move the repo to a non-synced folder (e.g. `C:\dev\munder-difflin`) or pause OneDrive sync for it | User |
+### 2a. Installing packages safely (until B-ENV-4 is solved)
+
+```powershell
+$env:GIT_CONFIG_COUNT='2'
+$env:GIT_CONFIG_KEY_0='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_0='ssh://git@github.com/'
+$env:GIT_CONFIG_KEY_1='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_1='git@github.com:'
+npm install --ignore-scripts --no-audit --no-fund --allow-git=all          # or: npm install --save-dev ... <pkg>
+```
+
+- `--ignore-scripts` keeps `node-pty` on the Node ABI (web server keeps working).
+- `--allow-git=all` is needed because npm 12 refuses git dependencies by default (`EALLOWGIT`).
+- The HTTPS rewrite avoids needing a GitHub SSH key for `@electron/node-gyp`.
+- **Always add packages with `--save-dev`/`--save`.** Packages installed without saving are
+  pruned by the next install (this happened to `tsx` and `concurrently`; now declared).
+- To launch the Electron app for testing you need `npx electron-rebuild -f -w node-pty,better-sqlite3`,
+  which breaks the web server until `npm rebuild node-pty` is run again. Use a separate test
+  profile — not the user's installed office.
+
+### 2b. Moving the repo out of OneDrive (user)
+
+Close VS Code and any running servers first, then:
+
+```powershell
+New-Item -ItemType Directory -Force C:\dev
+robocopy "$env:USERPROFILE\OneDrive\Documents\munder-difflin-main\munder-difflin-main" C:\dev\munder-difflin /E /MOVE /R:1 /W:1
+cd C:\dev\munder-difflin; git status   # should be clean
+npm run typecheck:server; npm run test:server   # confirm it still works from the new place
+# then open C:\dev\munder-difflin in VS Code
+```
+
+Move `node_modules` and `.tools` along (don't exclude them): a reinstall with `--ignore-scripts`
+would not compile `node-pty`, and Vite only exists in `.tools/node_modules`. If robocopy reports
+locked files, pause OneDrive sync and run it again.
 
 ---
 
 ## 3. Known failures (baseline)
 
-Failures that existed before the current step. A gate "passes" if nothing **new** fails.
-Each entry: exact test, error, first seen, whether it's ours.
+`test/baseline-failures.txt` lists the **97** unit tests that fail today. Measured 2026-11-28:
+the same 97 fail with the original upstream versions of the four shared files the port touched
+(`src/main/db.ts`, `src/main/fs.ts`, `App.tsx`, `main.tsx`), so **none are caused by the web port**.
 
-| Test | Error | First seen | Pre-existing? | Plan |
-|---|---|---|---|---|
-| `test/agent-provider.test.cjs` | assertion `'-i' !== '-p'` | Step 0 | Yes (upstream) | Leave; note upstream |
-| `test/worktree-deps.test.cjs` | `ENOENT` spawning `git` | Step 0 | Environment | Fixed by B-ENV-1 |
-| `test/agent-token-cap.test.cjs` | needs `electron` module | Step 0 | Environment | Fixed by B-ENV-2 |
-| `npm run typecheck:node` | missing `electron` types | Step 0 | Environment | Fixed by B-ENV-2 |
-| `npm run typecheck:web` | `src/preload/index.ts` imports `electron` | Step 0 | Environment + design | Fixed by B-ENV-2 now; removed for good in step 4.1 |
+| Group | Count | Cause | Action |
+|---|---|---|---|
+| Path-containment / worktree symlink tests | 13 | `EPERM` creating symlinks (Developer Mode off) | B-ENV-5, optional |
+| Source-check tests that no longer match upstream source | ~70 | Upstream repo ships tests ahead of/behind its code (e.g. `hive.drainForStop is not a function`, `downloadSlackFile not found in index.ts`, updater/release-notes checks) | Leave; not ours. Don't "fix" by editing tests. |
+| Tests that need office paths set | 5 | `setOfficePaths()` not called in those tests | Upstream |
+| Other single failures (`agent-provider` `-i`/`-p`, token-cap IPC, Arabic i18n completeness, model catalog) | ~9 | Upstream | Leave |
 
-To refresh this list: run `npm run test:focused` and record every `not ok` line.
+Gate: `npm run test:baseline` (fails only on **new** failures). If a change fixes a baseline
+failure, the script lists it; run `npm run test:baseline:update` and note it in §6.
 
 ---
 
 ## 4. Decisions
 
-Record every choice that a later agent might otherwise re-open. Newest at the bottom.
-
 | # | Date | Decision | Why | Decided by |
 |---|---|---|---|---|
 | D1 | 2026-11-28 | Reuse the Electron IPC contract over a WS transport, not hand-written REST per call | 221 handlers / 427 API keys; one contract avoids drift | Plan |
 | D2 | 2026-11-28 | Server binds loopback only; token + JSON-only + Origin/Host checks | Server can spawn processes and write files | Plan |
-| D3 | 2026-11-28 | SQLite: `node:sqlite` fallback when `better-sqlite3` won't load under plain Node | Native module built for Electron ABI | Agent (step 0–2) — **confirm with user**, record the Node version requirement |
-| D4 | | Web mode local only, or remote? (plan §7 Q1) | | **Open — ask user** |
-| D5 | | Shared or separate data dir for web vs desktop (plan §7 Q2) | | **Open — ask user before step 3** |
-| D6 | | Retries/approvals enforced? `failed` status? (plan §7 Q3) | | **Open — ask user before step 6** |
+| D3 | 2026-11-28 | SQLite: `node:sqlite` fallback when `better-sqlite3` won't load under plain Node | `better-sqlite3` has no binary for Node here (B-ENV-4) | Agent — **awaiting user confirmation** |
+| D4 | | Web mode local only, or remote? (plan §7 Q1) | | **Open — user** (current build is local only) |
+| D5 | | Shared or separate data dir for web vs desktop (plan §7 Q2) | | **Open — user, needed before step 3** (currently separate) |
+| D6 | | Retries/approvals enforced? `failed` status? (plan §7 Q3) | | **Open — user, needed before step 6** |
+| D7 | 2026-11-28 | Unit-test gate is "no new failures vs `test/baseline-failures.txt`" | 97 upstream/env failures make `test:focused` permanently red | Agent |
+| D8 | 2026-11-28 | `tsx` and `concurrently` declared as devDependencies | Server dev/test scripts need them; were installed unsaved and got pruned | Agent |
+| D9 | 2026-11-28 | Don't launch Electron dev against the default profile | User has the desktop app (0.5.10) installed; dev run could touch the real office and start agents | Agent |
 
 ---
 
 ## 5. Plan corrections
 
-If reality differs from the plan (line numbers moved, a function doesn't exist, a step was split),
-note it here **and** fix the plan text, so the next agent isn't misled.
-
 | Date | Plan section | What changed |
 |---|---|---|
-| 2026-11-28 | §3 "Minor" | Several items (duplicate `setExitHandler`, unused imports) were fixed in step 0 but are still listed. Next agent: strike them through or delete. |
+| 2026-11-28 | §3 Minor, C3, env gaps | Stale items struck through / moved here. |
+| 2026-11-28 | §5 gate | Gate now uses `typecheck:server`, `test:baseline`, and `npm run build`. |
 
 ---
 
@@ -91,11 +136,19 @@ Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
 
+### 2026-11-28 — environment fix session — step 0 completion
+Done:        Installed Git; `git init` + baseline commit; `.gitignore` adds `.tools/node_modules/`.
+             Installed `electron` (see §2a). Declared `tsx`, `concurrently`. Added
+             `tools/check-test-baseline.cjs`, `test/baseline-failures.txt`, scripts `test:baseline`,
+             `test:baseline:update`. Removed dead `/api/health` handler and the three
+             `require('../../package.json')` calls (new `APP_VERSION` in `serverPaths.ts`).
+Verified:    All gates in §1 pass. Baseline failures proven identical to upstream (swapped the four
+             shared files back to the original zip versions, re-ran, compared lists).
+Not verified:Electron app launch (B-ENV-4, D9). Manual browser checks for steps 1–2.
+Next:        User answers D3–D6 and does B-ENV-3. Then step 3.1.
+Watch out:   Plain `npm install` will run `electron-rebuild` and break the web server (B-ENV-4).
+
 ### 2026-11-28 — review session — steps 0–2 (reported by previous agent)
-Done:        Server typecheck fixed; `test:server` runner; security layer (`security.ts`, token,
-             Content-Type, Origin/Host, WS upgrade auth); PTY channel fix; scrollback buffer + replay.
-Verified:    Previous agent reports `npm run test:server` 17/17. Not re-run in this session.
-Not verified:Electron build (B-ENV-2); manual browser terminal check; QA checklist §1, §5.
-Next:        Clear B-ENV-1/2/3, record the baseline commit, re-run all gates, fill §3 accurately,
-             then ask D5 and start step 3.1.
-Watch out:   Don't start step 3 without git — it's a large, risky refactor of `src/main/index.ts`.
+Done:        Server typecheck fixed; `test:server` runner; security layer; PTY channel fix;
+             scrollback buffer + replay.
+Verified:    `npm run test:server` 17/17 (re-confirmed in the session above).
