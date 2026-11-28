@@ -75,6 +75,8 @@ import { registerConfigIpc } from './ipc/config';
 import { applyConfigUpdate } from './configUpdate';
 import { registerAgentSetupIpc } from './ipc/agentSetup';
 import { registerCodexIpc } from './ipc/codex';
+import { nextContextTrigger } from '../shared/contextTrigger';
+import { registerDataIpc } from './ipc/data';
 import { listIssues, listCIRuns } from './github';
 import { SlackWebhookServer, SlackReplyServer, postSlackReply, setSlackPostSink, type SlackInboundMessage } from './slack';
 import { downloadSlackFiles } from '../core/slackFiles';
@@ -5112,20 +5114,6 @@ ipcMain.handle('integrations:activity', (evt, key: unknown) => {
   const nameOf = (id: string): string | undefined => reg.agents[id]?.name ?? (id === 'god' && reg.godId ? reg.agents[reg.godId]?.name : undefined);
   return integrationActivity(root ? join(root, 'log.jsonl') : null, key, { nameOf });
 });
-// The settings file, agent list or board that exists but does not read: each is
-// kept as it is with a copy beside it, and writes to it pause (damagedFile.ts).
-// The window polls this for its banner.
-ipcMain.handle('integrity:issues', () => [...configIntegrityIssues(), ...hive.integrityIssues()]);
-// The banner's "show the file": selects the damaged file in the file
-// manager, its dated copy beside it. Only a file the list above names right
-// now, by that name; never a path from the window.
-ipcMain.handle('integrity:reveal', (_evt, name: unknown) => {
-  if (typeof name !== 'string' || !name || basename(name) !== name) return { ok: false, error: 'not-listed' };
-  const p = configDamagedPath(name) ?? hive.damagedPath(name);
-  if (!p) return { ok: false, error: 'not-listed' };
-  shell.showItemInFolder(p);
-  return { ok: true };
-});
 
 // Settings, Graphics. The status is what is IN FORCE (the mode read before
 // ready) beside what is saved; a saved change applies on the next start.
@@ -5155,7 +5143,6 @@ ipcMain.handle('graphics:restart', () => {
 // switch can never reach a user.
 const DEV_NO_GOD = !app.isPackaged && (process.argv.includes('--no-god') || process.env.MD_NO_GOD === '1');
 if (DEV_NO_GOD) console.log('[dev] --no-god: the orchestrator will not be spawned');
-ipcMain.handle('dev:noGod', (): boolean => DEV_NO_GOD);
 function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
   // One body with the web server: src/main/configUpdate.ts (moved verbatim).
   return applyConfigUpdate(patch, {
@@ -5296,66 +5283,10 @@ ipcMain.on('config:homeSync', (evt) => { evt.returnValue = readConfig().harnessH
 // ─── IPC: hive, control, memory, files and git (this computer) ──────────────
 // hive:* handlers moved to registerHiveIpc below.
 
-ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
-  const cfg = readConfig();
-  const cwds = [...(typeof cwd === 'string' && cwd ? [cwd] : []), ...(cfg.registeredRepos ?? [])];
-  try { return listLocalSkills({ cwds, bundledDir: skillsResourceDir() }); } catch (e) { console.error('[skills] local scan failed:', e); return []; }
-});
-ipcMain.handle('skills:catalog', (_evt, force: unknown) =>
-  loadCatalog(join(app.getPath('userData'), 'skill-catalog.json'), { force: force === true }));
-ipcMain.handle('skills:install', (_evt, url: unknown, name: unknown) => {
-  if (typeof url !== 'string' || typeof name !== 'string') return { ok: false as const, error: 'bad request' };
-  return installSkill(url, name);
-});
-ipcMain.handle('skills:uninstall', (_evt, path: unknown) => {
-  if (typeof path !== 'string') return { ok: false as const, error: 'bad request' };
-  return uninstallSkill(path, { cwds: readConfig().registeredRepos ?? [] });
-});
 
-// hive:memoryStatus/searchMemory/memoryWakeUp/mineNow moved to registerHiveIpc.
-ipcMain.handle('memory:reflectNow', (_evt, id: unknown) => reflector.reflectNow(typeof id === 'string' && id ? id : undefined));
 
-ipcMain.handle('kg:status', () => knowledge.status());
-ipcMain.handle('kg:list', () => knowledge.list());
-ipcMain.handle('kg:search', (_evt, query: unknown, limit: unknown) => {
-  if (typeof query !== 'string' || !query.trim()) return [];
-  return knowledge.search(query, typeof limit === 'number' ? limit : undefined);
-});
-ipcMain.handle('kg:get', (_evt, id: unknown) => (typeof id === 'string' && id ? knowledge.get(id) : null));
-ipcMain.handle('kg:remove', (_evt, id: unknown) => ({ ok: typeof id === 'string' && id ? knowledge.remove(id) : false }));
-ipcMain.handle('kg:ingestFiles', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { paths?: unknown; tags?: unknown };
-  const paths = Array.isArray(p.paths) ? p.paths.filter((x): x is string => typeof x === 'string') : [];
-  const tags = Array.isArray(p.tags) ? p.tags.filter((x): x is string => typeof x === 'string') : undefined;
-  const results = paths.map((srcPath) => {
-    try {
-      const r = knowledge.ingestFile(srcPath, { tags });
-      return { ok: true as const, srcPath, docId: r.docId, chunkCount: r.chunkCount };
-    } catch (e) {
-      return { ok: false as const, srcPath, error: e instanceof Error ? e.message : String(e) };
-    }
-  });
-  return { results };
-});
 
-ipcMain.handle('history:add', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { agentId?: unknown; cwd?: unknown; text?: unknown };
-  if (typeof p.agentId !== 'string' || typeof p.text !== 'string') return { ok: false, error: 'invalid args' };
-  try {
-    persist.addHistory({ agentId: p.agentId, cwd: typeof p.cwd === 'string' ? p.cwd : null, text: p.text });
-    return { ok: true };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
-ipcMain.handle('history:list', (_evt, agentId: unknown, limit: unknown) =>
-  persist.listHistory(typeof agentId === 'string' && agentId ? agentId : undefined, typeof limit === 'number' ? limit : undefined));
-ipcMain.handle('history:search', (_evt, query: unknown, limit: unknown) =>
-  persist.searchHistory(typeof query === 'string' ? query : '', typeof limit === 'number' ? limit : undefined));
 
-ipcMain.handle('telemetry:usage', (_evt, agentId: unknown) => (typeof agentId === 'string' ? usageProvider.getAgentUsage(agentId) : null));
-ipcMain.handle('telemetry:spans', (_evt, agentId: unknown) => (typeof agentId === 'string' ? telemetry.getSpans(agentId) : []));
-ipcMain.handle('telemetry:snapshot', () => telemetry.snapshot());
-ipcMain.handle('telemetry:usageLimits', (_evt, opts: unknown) =>
-  usageLimits.read(opts && typeof opts === 'object' ? (opts as UsageLimitsReadOptions) : {}));
 
 registerControlIpc(ipcMain, {
   host: officeHost,
@@ -5366,11 +5297,6 @@ registerControlIpc(ipcMain, {
   }
 });
 
-ipcMain.handle('missions:list', () => readConfig().missions ?? []);
-ipcMain.handle('missions:save', (_evt, missions: unknown) => {
-  storeMissions((Array.isArray(missions) ? missions : []) as ScheduledMission[]);
-  return { ok: true };
-});
 // workers:history moved to registerWorkersIpc.
 
 // config:setAgentTokenCap (had no handler before: Add Agent / Command Center caps failed) — src/main/ipc/config.ts.
@@ -5458,13 +5384,6 @@ function worktreeAdminContext(): WorktreeAdminContext {
     baseFor: (p) => bases.get(p) ?? readWorktreeBase(p) ?? undefined
   };
 }
-ipcMain.handle('worktrees:list', () => listOwnedWorktrees(worktreeAdminContext()));
-ipcMain.handle('worktrees:work', (_evt, path: unknown) => (typeof path === 'string' && path ? worktreeWork(path, worktreeAdminContext()) : null));
-ipcMain.handle('worktrees:size', (_evt, path: unknown) => (typeof path === 'string' && path ? worktreeSize(path, worktreeAdminContext().roots) : null));
-ipcMain.handle('worktrees:remove', (_evt, path: unknown, confirmed: unknown) => {
-  if (typeof path !== 'string' || !path) return { ok: false, code: 'git-failed', error: 'invalid path' };
-  return removeOwnedWorktree(path, confirmed === true, worktreeAdminContext());
-});
 
 registerHiveIpc(ipcMain, {
   hive,
@@ -5497,32 +5416,14 @@ registerHiveIpc(ipcMain, {
 
 
 // ─── IPC: Settings hero payload (remote data, cached) ───────────────────────
-/** Plan copy and sponsor, fetched from the repo so they can change without a
- *  release. Validated in shared/heroPayload before it reaches the renderer. */
-ipcMain.handle('hero:payload', async (_evt, force: unknown) =>
-  loadHero(join(app.getPath('userData'), 'hero.json'), { force: force === true }));
 
 // ─── IPC: model catalog (remote data, cached) ───────────────────────────────
 /** The agent model presets, fetched from docs/model-catalog.json on main so a
  *  new model reaches installed copies without a release. Validated in
  *  shared/modelCatalogPayload; a null catalog means "keep the baked one". */
 const MODEL_CATALOG_CACHE = () => join(app.getPath('userData'), 'model-catalog.json');
-ipcMain.handle('models:catalog', async (_evt, force: unknown) =>
-  loadModelCatalog(MODEL_CATALOG_CACHE(), { force: force === true }));
 
 
-/** Reveal a skill on disk. `openExternal` is deliberately https-only, so a
- *  file:// URL cannot (and should not) be smuggled through it. */
-ipcMain.handle('skills:reveal', (_evt, path: unknown) => {
-  if (typeof path !== 'string' || !path.trim()) return { ok: false, error: 'bad request' };
-  const skillRoots = [join(homedir(), '.claude', 'skills'), join(homedir(), '.config', 'opencode')];
-  const target = resolve(path);
-  const inRoot = skillRoots.some((r) => target.startsWith(resolve(r) + sep))
-    || (readConfig().registeredRepos ?? []).some((c) => target.startsWith(resolve(c) + sep));
-  if (!inRoot) return { ok: false, error: 'outside a managed skills directory' };
-  shell.showItemInFolder(target);
-  return { ok: true };
-});
 
 // Open a multi-file picker and ingest the chosen artifacts in one round-trip.
 ipcMain.handle('kg:addFiles', async (evt) => {
@@ -5745,14 +5646,8 @@ function storeMissions(incoming: ScheduledMission[]): void {
 
 
 // ─── IPC: GitHub issue ingestion (gh CLI) ────────────────────────────────────
-ipcMain.handle('github:issues', (_evt, cwd: unknown) =>
-  typeof cwd === 'string' ? listIssues(cwd) : { ok: false, error: 'no cwd' }
-);
 
 // ─── IPC: GitHub CI status watcher (gh CLI) ──────────────────────────────────
-ipcMain.handle('github:ciRuns', (_evt, cwd: unknown) =>
-  typeof cwd === 'string' ? listCIRuns(cwd) : { ok: false, error: 'no cwd' }
-);
 
 // ─── IPC: desktop notifications toggle ──────────────────────────────────────
 ipcMain.handle('app:setNotifications', (_evt, val) => writeConfig({ notifications: val === true }));
@@ -5964,47 +5859,7 @@ function startConnectionRequests(): void {
 
 // ─── IPC: Triggers — context (auto-compact / auto-clear) ────────────────────
 // The context trigger is an office setting, kept in this computer's config.
-const nextContextTrigger = (arg: unknown, current: ContextTriggerConfig): ContextTriggerConfig => {
-  // `arg` is a screen's, or an office's stored value: anything but an object is no change.
-  const p = (arg && typeof arg === 'object' && !Array.isArray(arg) ? arg : {}) as Partial<ContextTriggerConfig>;
-  const half = (v: unknown): Partial<ContextRule> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? v as Partial<ContextRule> : undefined);
-  return { compact: sanitizeContextRule(half(p.compact), current.compact), clear: sanitizeContextRule(half(p.clear), current.clear), switchClear: sanitizeSwitchClear(p.switchClear, current.switchClear) };
-};
-ipcMain.handle('triggers:getContext', (): ContextTriggerConfig => readConfig().contextTrigger ?? DEFAULT_CONTEXT_TRIGGER);
-ipcMain.handle('triggers:setContext', (_evt, arg: unknown) => {
-  const stored = readConfig().contextTrigger ?? DEFAULT_CONTEXT_TRIGGER;
-  if (contextMessageOverCap(arg, stored)) throw new Error(CONTEXT_MESSAGE_TOO_LONG);
-  const next = nextContextTrigger(arg, stored);
-  writeConfig({ contextTrigger: next });
-  // The timers ARE the setting — a cadence saved but not re-armed would keep
-  // firing on the old rhythm until the next boot.
-  syncContextTriggers();
-  return next;
-});
-
-/** Clamp one half of the context trigger. The renderer is not trusted with the
- *  arming maths: a zero/negative/NaN `everyMs` would arm a runaway timer, and an
- *  out-of-range percentage would silently disable (or permanently trip) the
- *  pressure gate. */
-function sanitizeContextRule(patch: Partial<ContextRule> | undefined, current: ContextRule): ContextRule {
-  const p = (patch ?? {}) as Partial<ContextRule>;
-  const num = (v: unknown, fallback: number, min: number, max: number): number =>
-    typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
-  // Force compact (19 Oct 2026): kept only while on, so a rule saved off reads as before.
-  const force = typeof p.force === 'boolean' ? p.force : current.force === true;
-  return {
-    enabled: typeof p.enabled === 'boolean' ? p.enabled : current.enabled,
-    everyMs: num(p.everyMs, current.everyMs, 60_000, 86_400_000),
-    minContextPct: num(p.minContextPct, current.minContextPct, 0, 100),
-    minContextPctLargeWindow: num(p.minContextPctLargeWindow, current.minContextPctLargeWindow, 0, 100),
-    // Never cut here: a save past the cap is refused where the value is
-    // stored (`contextMessageOverCap`), and a longer message already stored
-    // is shown and kept whole, so a save of another field writes back the
-    // words that were there.
-    message: typeof p.message === 'string' ? p.message : current.message,
-    ...(force ? { force: true } : {})
-  };
-}
+// nextContextTrigger / sanitizeContextRule moved to src/shared/contextTrigger.ts (shared with the web server).
 import { TokenUsage } from './tokenUsage';
 import { LiveCountGuard } from './liveCount';
 import { overLimits, periodStart } from '../shared/tokenLimits';
@@ -6365,18 +6220,6 @@ ipcMain.handle('realtime:setSessionLive', (_e, live: unknown) => {
   completionWatcher.setSessionLive(live === true);
   floorWatcher.setSessionLive(live === true);
   return { ok: true };
-});
-// v0.3.4: app self-knowledge for the voice get_app_info tool — version + the
-// newest CHANGELOG sections. Read-only; ships CHANGELOG.md with the app.
-ipcMain.handle('app:info', () => {
-  let changelog = '';
-  for (const p of [join(app.getAppPath(), 'CHANGELOG.md'), join(process.cwd(), 'CHANGELOG.md')]) {
-    try { changelog = readFileSync(p, 'utf8'); if (changelog) break; } catch { /* try next */ }
-  }
-  const top = changelog
-    ? changelog.split(/\n## /).slice(1, 3).map((s) => `## ${s}`).join('\n').slice(0, 8000)
-    : '';
-  return { version: app.getVersion(), changelog: top };
 });
 ipcMain.handle('realtime:drainCompletions', () => completionWatcher.drainQueuedCompletions());
 ipcMain.handle('realtime:waitFor', (_e, taskId: unknown, timeoutMs: unknown) =>
@@ -7868,6 +7711,18 @@ app.on('before-quit', (e) => {
   e.preventDefault();
   mainWindow.focus();
   mainWindow.webContents.send('app:closeRequested', { ptyCount: count });
+});
+
+// Knowledge, history, telemetry, memory, GitHub, models, hero, integrity, missions, context triggers,
+// skills, worktrees, app:info and dev:noGod — src/main/ipc/data.ts. Registered here, after every
+// const it reads (MODEL_CATALOG_CACHE, DEV_NO_GOD, usageLimits, reflector) is initialised.
+registerDataIpc(ipcMain, {
+  knowledge, persist, telemetry, hive, usageProvider, usageLimits, reflector, worktreeAdminContext,
+  MODEL_CATALOG_CACHE, storeMissions, syncContextTriggers, nextContextTrigger, skillsResourceDir, DEV_NO_GOD,
+  userDataDir: () => app.getPath('userData'),
+  appVersion: () => app.getVersion(),
+  appPath: () => app.getAppPath(),
+  revealItem: (p) => shell.showItemInFolder(p)
 });
 
 // Every window loads the config once at start-up, so tell them all when a

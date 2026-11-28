@@ -30,6 +30,12 @@ function extractHandledChannels() {
 
 // Step 5 Electron-only / browser-overridden channels
 const ELECTRON_ONLY = new Set([
+  // Browser overrides in src/renderer/src/api/client.ts (navigator.clipboard, window.open, Notification):
+  'app:copyToClipboard', 'app:readClipboard', 'app:openExternal', 'app:setNotifications', 'analytics:messageSent',
+  // Bound to an Electron window (unsaved-edits guard, multi-window floors):
+  'ide:dirty', 'floor:open', 'floor:probe',
+  // Native file dialog; the browser gets uploads in step 5:
+  'kg:addFiles',
   'app:cancelClose',
   'app:confirmClose',
   'app:setLoginItem',
@@ -60,26 +66,10 @@ const ELECTRON_ONLY = new Set([
 
 // Channels remaining to be moved into src/main/ipc/*.ts during Step 4.4.x
 const NOT_YET_MOVED = new Set([
-  'analytics:messageSent',
-  'app:copyToClipboard',
-  'app:info',
-  'app:openExternal',
-  'app:readClipboard',
   'app:resetAll',
-  'app:setNotifications',
   'clipboard:saveImage',
-  'dev:noGod',
   'drop:saveFile',
-  'floor:open',
-  'floor:probe',
-  'github:ciRuns',
-  'github:issues',
-  'hero:payload',
-  'history:add',
-  'history:list',
-  'history:search',
   'hive:textSearch',
-  'ide:dirty',
   'integrations:activity',
   'integrations:keyCheck',
   'integrations:keyCheckAnswer',
@@ -90,24 +80,6 @@ const NOT_YET_MOVED = new Set([
   'integrations:templates',
   'integrations:test',
   'integrations:upsert',
-  'integrity:issues',
-  'integrity:reveal',
-  'kg:addFiles',
-  'kg:get',
-  'kg:ingestFiles',
-  'kg:list',
-  'kg:remove',
-  'kg:search',
-  'kg:status',
-  'memory:reflectNow',
-  'missions:list',
-  'missions:save',
-  'models:catalog',
-  'skills:catalog',
-  'skills:install',
-  'skills:local',
-  'skills:reveal',
-  'skills:uninstall',
   'slack:history',
   'slack:reply',
   'slack:replyScriptPath',
@@ -117,15 +89,9 @@ const NOT_YET_MOVED = new Set([
   'slack:stop',
   'slack:test',
   'telegram:setWebhook',
-  'telemetry:snapshot',
-  'telemetry:spans',
-  'telemetry:usage',
-  'telemetry:usageLimits',
   'triggerHistory:clear',
   'triggerHistory:decide',
   'triggerHistory:list',
-  'triggers:getContext',
-  'triggers:setContext',
   'voice:terminal',
   'webhook:generateSecret',
   'webhook:setConfig',
@@ -138,10 +104,6 @@ const NOT_YET_MOVED = new Set([
   'webhooks:retry',
   'webhooks:save',
   'webhooks:status',
-  'worktrees:list',
-  'worktrees:remove',
-  'worktrees:size',
-  'worktrees:work'
 ]);
 
 test('IPC coverage guard: every cthApi channel is handled or explicitly listed', () => {

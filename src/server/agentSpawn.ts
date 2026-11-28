@@ -63,6 +63,9 @@ export interface ServerSpawnDeps {
 
 export interface ServerAgentSpawner {
   spawn: (opts: AgentSpawnOptions, owner: Owner | null) => Promise<SpawnResult>;
+  /** pty id → worktree path / base branch the spawn path made (for the worktree list, like the desktop app). */
+  worktreePaths: ReadonlyMap<string, string>;
+  worktreeBases: ReadonlyMap<string, string>;
   /** Forget everything held for a pty (its exit or kill), like the desktop app's teardown. */
   teardown: (ptyId: string) => void;
   /** Start the loopback integration broker (agents get MD_BROKER_URL/TOKEN). */
@@ -318,6 +321,8 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
   });
 
   return {
+    worktreePaths,
+    worktreeBases,
     spawn: (opts, owner) => spawnCore(opts, owner),
     teardown: (ptyId) => {
       ptyOwners.delete(ptyId);

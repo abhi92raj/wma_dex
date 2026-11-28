@@ -18,10 +18,18 @@
 
 // FIRST: register paths and secrets before any other module loads.
 // This mirrors what electronPaths.ts does for Electron.
-import { ensureSecretsReady, loadOrCreateApiToken, userData } from './serverPaths';
+import { ensureSecretsReady, loadOrCreateApiToken, userData, APP_VERSION, REPO_ROOT } from './serverPaths';
+import { registerDataIpc } from '../main/ipc/data';
+import { UsageLimits, engineEnv } from '../main/usageLimits';
+import { shellPathReady } from '../main/shellEnv';
+import { readWorktreeBase } from '../core/worktreeBase';
+import { mergeSavedMissions } from '../main/automationArming';
+import { nextContextTrigger } from '../shared/contextTrigger';
+import { officePaths } from '../core/paths';
+import { homedir } from 'node:os';
 import { isLoopbackHost } from './security';
 import { cpSync, existsSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep, dirname } from 'node:path';
 
 import { HttpApi } from './httpApi';
 import { MdWebSocketServer } from './wsServer';
@@ -471,6 +479,45 @@ async function main(): Promise<void> {
     host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner
   });
   registerCodexIpc(ipcRegistry, agentSpawner.codex);
+  // Knowledge, history, telemetry, memory, GitHub, models, hero, integrity, missions, context
+  // triggers, skills, worktrees, app info — same handlers as the desktop app (src/main/ipc/data.ts).
+  const usageLimits = new UsageLimits({
+    commandPath: (command) => ptyManager.commandPath(command),
+    env: () => engineEnv(ptyManager.childEnv()),
+    cwd: () => homedir(),
+    ready: async () => { await shellPathReady(); }
+  });
+  registerDataIpc(ipcRegistry, {
+    knowledge, persist: db, telemetry, hive, reflector, usageLimits,
+    // The desktop app also falls back to engine samples (Codex/Grok readers) it runs; telemetry first, same order.
+    usageProvider: { getAgentUsage: (agentId) => telemetry.getAgentUsage(agentId) ?? null },
+    worktreeAdminContext: () => {
+      const roots = new Set<string>();
+      const home = readConfig().harnessHome;
+      if (home) roots.add(join(home, 'worktrees'));
+      for (const p of agentSpawner!.worktreePaths.values()) roots.add(dirname(p));
+      const bases = new Map<string, string>();
+      for (const [id, p] of agentSpawner!.worktreePaths) { const b = agentSpawner!.worktreeBases.get(id); if (b) bases.set(p, b); }
+      return {
+        roots: [...roots],
+        liveCwds: [...ptyManager.list().map((t) => t.cwd), ...agentSpawner!.worktreePaths.values()],
+        baseFor: (p) => bases.get(p) ?? readWorktreeBase(p) ?? undefined
+      };
+    },
+    MODEL_CATALOG_CACHE: () => join(userData, 'model-catalog.json'),
+    // Saved with the desktop app's merge rule. The web server has no mission scheduler yet, so
+    // scheduled missions do not fire here (documented in docs/build/progress.md).
+    storeMissions: (incoming) => { writeConfig({ missions: mergeSavedMissions(incoming, readConfig().missions ?? []) }); },
+    // Context-trigger timers are not armed by the web server yet (documented).
+    syncContextTriggers: () => { /* no timers on the web server yet */ },
+    nextContextTrigger,
+    skillsResourceDir: () => officePaths().bundled('skills'),
+    DEV_NO_GOD: process.env.MD_NO_GOD === '1',
+    userDataDir: () => userData,
+    appVersion: () => APP_VERSION,
+    appPath: () => REPO_ROOT,
+    revealItem: (p) => revealInFileManager(p)
+  });
   registerAgentSetupIpc(ipcRegistry, agentSpawner.cli);
   void agentSpawner.startBroker();
   registerPtyIpc(ipcRegistry, {
