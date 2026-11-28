@@ -48,6 +48,7 @@ import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn'
 import { registerFilesIpc } from '../main/ipc/files';
 import { revealInFileManager } from './osOpen';
 import { registerWebOnlyIpc } from './webOnlyIpc';
+import { registerInboundStandIns } from './inboundStandIns';
 import { registerUploadsIpc } from '../main/ipc/uploads';
 import { registerConfigIpc } from '../main/ipc/config';
 import { createWebHost } from './webHost';
@@ -348,6 +349,8 @@ async function main(): Promise<void> {
   });
   registerControlIpc(ipcRegistry, { host, control });
   registerWebOnlyIpc(ipcRegistry);
+  // Slack/webhooks/Telegram/trigger history: honest read-only stand-ins until that code is shared.
+  registerInboundStandIns(ipcRegistry, { onTriggerHistoryChanged: () => ws.broadcastArgs('triggerHistory:updated', []) });
   // The browser's upload path: every browser file has no path here, so it is saved by its bytes.
   registerUploadsIpc(ipcRegistry, { tempDir: () => tmpdir() });
   const presentConfig = (cfg: HarnessConfig) => redactConfig(cfg);

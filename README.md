@@ -148,9 +148,13 @@ npm run start:web     # then open http://127.0.0.1:3001/
   never run one office.
 - **Same engine.** Agents start through the desktop app's own spawn path, so engines, the
   missing-CLI card, sign-in, Codex folder approvals, hooks and the hive router behave the same.
-- **Not in the browser yet:** Slack, webhooks and Telegram triggers, voice, file uploads and
-  drag-and-drop, moving files to the trash, scheduled missions and context-trigger timers, and the
-  window, updater and login-item controls. Status: [`docs/build/progress.md`](docs/build/progress.md).
+- **Files:** drop, paste and the "+" button upload the file to this computer and attach it by path,
+  the same way the desktop app attaches files.
+- **Read-only in the browser for now:** Slack, webhooks and Telegram (settings and history show;
+  starting or sending runs in the desktop app).
+- **Not in the browser yet:** voice, moving files to the trash, scheduled missions and
+  context-trigger timers, full reset, and the window, updater and login-item controls.
+  Status: [`docs/build/progress.md`](docs/build/progress.md).
 
 Developing the web version: `npm run dev:web` (Vite on :3000 + server on :3001), and the build guide
 in [`BUILD.md`](BUILD.md).
