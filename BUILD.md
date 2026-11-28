@@ -84,8 +84,8 @@ docs/build/
 | A | Move the repo out of OneDrive | `01-setup-and-gates.md` §3 | **You** | Close VS Code first |
 | B | Hand-check steps 0–2 | `02-verify-steps-0-2.md` | Not done | A browser |
 | 3 | Agent engine on the server | `step-3-office-engine.md` | Done (reported) | — |
-| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Mostly done (28 left: Slack/webhooks/Telegram & co.) | Step 3 |
-| 5 | Browser replacements | `step-5-browser-replacements.md` | Partly done (uploads left) | Step 4 |
+| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Mostly done (Slack/webhooks group read-only in browser) | Step 3 |
+| 5 | Browser replacements | `step-5-browser-replacements.md` | Done | Step 4 |
 | 6 | Orchestration + observability | `step-6-orchestration-observability.md` | Done | — |
 | 7 | Packaging + docs | `step-7-packaging.md` | Web app done (`npm run start:web`); 7.1 dual-ABI left | — |
 | QA | Full QA pass | `docs/build/qa-checklist.md` | — | After each step + before release |

@@ -13,8 +13,8 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
-| 4 | Shared IPC contract | Mostly done | All gates green; server tests 52/52 | 28 channels left, all in one area: Slack (8), webhooks (11), trigger history (3), Telegram, voice, file drop, clipboard image, `app:resetAll`, `hive:textSearch` (no handler anywhere — upstream). Everything else is shared by both apps or classified Electron-only with a reason. |
-| 5 | Browser replacements | Partly done | Picker + overrides verified in headless Edge | Done: folder picker, openExternal (https), notifications, login item/close/sleep/voice answered, reveal, trash refused, platformKind. Left: uploads (`pathForFile` is synchronous in the renderer — needs renderer changes), hiding desktop-only controls in web mode. |
+| 4 | Shared IPC contract | Mostly done | All gates green; server tests 58/58 | Shared by both apps: everything except the Slack/webhook/Telegram/trigger-history group (22), which has honest read-only stand-ins on the server, and `voice:terminal` / `hive:textSearch` (no handler in the desktop app either — upstream). Porting the inbound group means moving ~1,000 lines of desktop Slack/webhook state together (needs a desktop runtime check, B-ENV-4). |
+| 5 | Browser replacements | Done (verified) | Headless Edge: picker, upload bytes, clean console | Folder picker, uploads (drop/paste/"+" via drop:saveFile + base64 wire), openExternal, notifications, honest answers for login item/close/sleep/voice, reveal, trash refused. Left (cosmetic): hiding desktop-only buttons in web mode. |
 | 6 | Orchestration / observability | Done (verified) | `orchestration.test.cjs` 5/5, restart test | Real task card (6.1), approvals enforced via Ask me (6.2, D6), observability persisted + scrubbed (6.3). |
 | 7 | Packaging and docs | Done for the web app | `server-static` 6/6; headless Edge on `start:web` | `npm run start:web` serves UI + API on one port, cookie auth. Not done: 7.1 dual-ABI native modules (B-ENV-4) — the desktop app still cannot launch from this checkout without a rebuild. |
 
@@ -122,6 +122,8 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 | D18 | 2026-11-28 | One settings-save body for both apps (`src/main/configUpdate.ts`); the server allows the FIRST home (onboarding) and refuses switching (D10) | The server rejected onboarding's own save; nothing started the office after onboarding | Agent (review) |
 | D19 | 2026-11-28 | Observability table created on first use by the server only (no migration) | Never change the desktop app's database (rule 11) | Agent |
 | D20 | 2026-11-28 | Production web app runs the server through tsx (no bundle); served on one port; token only in an HttpOnly SameSite=Strict cookie | Simplest reliable path for a from-source local app | Agent |
+| D21 | 2026-11-28 | Browser uploads go through the existing `drop:saveFile` (moved to `src/main/ipc/uploads.ts`); renderer resolves files with `filesToAttachments` (path if any, else save bytes). RPC wire carries `Uint8Array` as base64 | One upload path for both apps; also rescues macOS no-path drops on the desktop | Agent |
+| D22 | 2026-11-28 | Slack/webhooks/Telegram/trigger history: read-only stand-ins on the server, not a port — for now | Faithful port = ~1,000 lines of desktop state moved together, unverifiable at runtime here (B-ENV-4) | Agent — **user to decide** whether to do the port |
 
 ---
 
@@ -147,6 +149,19 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-28 — continue session: uploads + inbound stand-ins
+Done:        Uploads (D21): `src/main/ipc/uploads.ts` (drop:saveFile verbatim), renderer
+             `components/fileAttachments.ts` used by composer drop, paste and terminal drop (same shell
+             escaping), base64 bytes on the RPC wire, browser "+" picker and pasted screenshots.
+             Inbound stand-ins (D22): `src/server/inboundStandIns.ts`. Tried and reverted a verbatim move
+             of the Slack/webhook block: it assigns Slack transport state defined elsewhere in index.ts.
+Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new; 814/922) | test:server ✓ 58/58 |
+             build ✓ | build:web ✓ | check:links ✓. Headless Edge on start:web: upload saves exact bytes,
+             Slack/webhook status shapes, clean console.
+Left:        Port of Slack/webhooks/Telegram/trigger history (D22, needs the user's go-ahead); server
+             schedulers (missions, context timers, ephemeral workers, agent sleep/wake); dual-ABI native
+             modules (7.1, B-ENV-4); real-engine onboarding check (needs the user's OK).
 
 ### 2026-11-28 — review of the other agent's 4.4.5/4.4.6 + finish session
 Reviewed:    4.4.6 (agentSetup/codex registrars + adapters) and 4.4.5 (config/providerKey/customSecret/
