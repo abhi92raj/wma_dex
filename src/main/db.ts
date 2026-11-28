@@ -114,6 +114,18 @@ function openSqlite(path: string): Database.Database {
   }
 }
 
+export interface ObservabilityRow {
+  id: string;
+  ts: number;
+  kind: string;
+  source: string;
+  agentId?: string | null;
+  taskId?: string | null;
+  summary: string;
+  /** JSON text. */
+  details?: string | null;
+}
+
 export class PersistStore {
   private db: Database.Database | null = null;
 
@@ -239,6 +251,56 @@ export class PersistStore {
     return this.db.prepare(
       "SELECT id, agent_id AS agentId, cwd, text, ts FROM command_history WHERE text LIKE ? ESCAPE '\\' ORDER BY ts DESC, id DESC LIMIT ?"
     ).all(needle, lim) as CommandHistoryRow[];
+  }
+
+  // ── Web server observability (src/server/observability.ts) ──────────────────
+  // Created on FIRST USE, not by a migration, so the desktop app's database never gets this table.
+  private obsReady = false;
+  private ensureObservability(): boolean {
+    if (!this.db) return false;
+    if (!this.obsReady) {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS observability_events (
+          id       TEXT PRIMARY KEY,
+          ts       INTEGER NOT NULL,
+          kind     TEXT NOT NULL,
+          source   TEXT NOT NULL,
+          agent_id TEXT,
+          task_id  TEXT,
+          summary  TEXT NOT NULL,
+          details  TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_obs_ts ON observability_events(ts DESC);
+        CREATE INDEX IF NOT EXISTS idx_obs_agent ON observability_events(agent_id);
+        CREATE INDEX IF NOT EXISTS idx_obs_task ON observability_events(task_id);
+      `);
+      this.obsReady = true;
+    }
+    return true;
+  }
+
+  addObservabilityEvent(ev: ObservabilityRow): void {
+    if (!this.ensureObservability()) return;
+    this.db!.prepare(
+      'INSERT OR REPLACE INTO observability_events (id, ts, kind, source, agent_id, task_id, summary, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(ev.id, ev.ts, ev.kind, ev.source, ev.agentId ?? null, ev.taskId ?? null, ev.summary, ev.details ?? null);
+  }
+
+  /** Newest first. */
+  recentObservabilityEvents(limit: number): ObservabilityRow[] {
+    if (!this.ensureObservability()) return [];
+    const lim = Math.min(50_000, Math.max(1, Math.floor(Number(limit)) || 1));
+    return this.db!.prepare(
+      'SELECT id, ts, kind, source, agent_id AS agentId, task_id AS taskId, summary, details FROM observability_events ORDER BY ts DESC LIMIT ?'
+    ).all(lim) as ObservabilityRow[];
+  }
+
+  /** Keep the newest `keep` rows. */
+  trimObservabilityEvents(keep: number): void {
+    if (!this.ensureObservability()) return;
+    this.db!.prepare(
+      'DELETE FROM observability_events WHERE id NOT IN (SELECT id FROM observability_events ORDER BY ts DESC LIMIT ?)'
+    ).run(Math.max(0, Math.floor(keep)));
   }
 }
 

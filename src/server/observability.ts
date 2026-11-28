@@ -31,15 +31,60 @@ export interface ObservabilityEvent {
 }
 
 const MAX_EVENTS = 2000;
+/** Rows kept on disk (trimmed at start and hourly). */
+export const MAX_STORED_EVENTS = 50_000;
+
+/** Where events are kept across restarts (PersistStore on the server). Optional: without it, memory only. */
+export interface ObservabilityPersistence {
+  addObservabilityEvent(row: { id: string; ts: number; kind: string; source: string; agentId?: string | null; taskId?: string | null; summary: string; details?: string | null }): void;
+  recentObservabilityEvents(limit: number): Array<{ id: string; ts: number; kind: string; source: string; agentId?: string | null; taskId?: string | null; summary: string; details?: string | null }>;
+  trimObservabilityEvents(keep: number): void;
+}
+
+const SECRET_KEY = /token|secret|password|passwd|authorization|api[-_]?key|^key$|cookie/i;
+/** Never store a secret-looking value (shallow + one level deep). */
+export function scrubDetails(details: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!details) return details;
+  const clean = (v: unknown, depth: number): unknown => {
+    if (!v || typeof v !== 'object' || Array.isArray(v) || depth > 1) return v;
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) out[k] = SECRET_KEY.test(k) ? '[redacted]' : clean(val, depth + 1);
+    return out;
+  };
+  return clean(details, 0) as Record<string, unknown>;
+}
 
 export class ObservabilityStore {
   private events: ObservabilityEvent[] = [];
   private seq = 1;
 
+  private trimTimer: ReturnType<typeof setInterval> | null = null;
+
   constructor(
     private ws: WsBroadcaster,
-    private telemetry: TelemetryCollector
-  ) {}
+    private telemetry: TelemetryCollector,
+    private store?: ObservabilityPersistence
+  ) {
+    if (!store) return;
+    try {
+      store.trimObservabilityEvents(MAX_STORED_EVENTS);
+      // Newest first from the store; keep chronological order in memory.
+      this.events = store.recentObservabilityEvents(MAX_EVENTS).reverse().map((r) => ({
+        id: r.id, ts: r.ts, kind: r.kind as ObservabilityKind, source: r.source as ObservabilitySource,
+        agentId: r.agentId ?? undefined, taskId: r.taskId ?? undefined, summary: r.summary,
+        details: r.details ? safeParse(r.details) : undefined
+      }));
+      this.seq = this.events.length + 1;
+      this.trimTimer = setInterval(() => { try { store.trimObservabilityEvents(MAX_STORED_EVENTS); } catch { /* best-effort */ } }, 3_600_000);
+      this.trimTimer.unref?.();
+    } catch (e) {
+      console.error('[observability] could not load stored events:', e);
+    }
+  }
+
+  stop(): void {
+    if (this.trimTimer) { clearInterval(this.trimTimer); this.trimTimer = null; }
+  }
 
   record(input: Omit<ObservabilityEvent, 'id' | 'ts'> & { ts?: number }): ObservabilityEvent {
     const ev: ObservabilityEvent = {
@@ -50,11 +95,17 @@ export class ObservabilityStore {
       agentId: input.agentId,
       taskId: input.taskId,
       summary: input.summary,
-      details: input.details
+      details: scrubDetails(input.details)
     };
     this.events.push(ev);
     if (this.events.length > MAX_EVENTS) {
       this.events.splice(0, this.events.length - MAX_EVENTS);
+    }
+    if (this.store) {
+      try {
+        this.store.addObservabilityEvent({ id: ev.id, ts: ev.ts, kind: ev.kind, source: ev.source, agentId: ev.agentId ?? null,
+          taskId: ev.taskId ?? null, summary: ev.summary, details: ev.details ? JSON.stringify(ev.details) : null });
+      } catch (e) { console.error('[observability] could not store event:', e); }
     }
     this.ws.broadcast('observability:event', ev);
     return ev;
@@ -120,4 +171,8 @@ export class ObservabilityStore {
       recordedEventsCount: this.events.length
     };
   }
+}
+
+function safeParse(text: string): Record<string, unknown> | undefined {
+  try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : undefined; } catch { return undefined; }
 }

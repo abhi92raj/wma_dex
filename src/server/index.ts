@@ -185,7 +185,8 @@ async function main(): Promise<void> {
     resolveCwd: (agentId) => hive.registry().agents[agentId]?.cwd ?? null,
     resolveSessionId: (agentId) => hive.registry().agents[agentId]?.sessionId
   });
-  const observability = new ObservabilityStore(ws, telemetry);
+  // Kept across restarts in the server's own database (PersistStore; table created on first use).
+  const observability = new ObservabilityStore(ws, telemetry, db);
   telemetry.onAgentUsage((sample) => {
     observability.record({
       kind: 'provider',
@@ -573,6 +574,7 @@ async function main(): Promise<void> {
     console.log('\n[shutdown] Stopping...');
     office?.stop();
     agentSpawner?.stop();
+    observability.stop();
     if (officeHiveRoot) releaseFloorLock(officeHiveRoot, floorMe);
     hookServer.stop();
     hookServer.stopHttp();

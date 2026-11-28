@@ -171,7 +171,7 @@ export function ObservabilityDashboard({ open, onClose }: ObservabilityDashboard
                         {graph.workloads.map((w: any) => (
                           <div key={w.agentId} style={{ padding: 8, border: '1px solid var(--cth-ink-200)' }}>
                             <strong>{w.agentId}</strong>
-                            <div>Total: {w.total} | Active: {w.inProgress} | Blocked: {w.blocked} | Failed: {w.failed}</div>
+                            <div>Total: {w.total} | To do: {w.todo} | Doing: {w.doing} | Blocked: {w.blocked} | Done: {w.done}</div>
                           </div>
                         ))}
                       </div>
@@ -184,7 +184,7 @@ export function ObservabilityDashboard({ open, onClose }: ObservabilityDashboard
                         <div>
                           <div><strong>{n.title}</strong> ({n.id}) — <em>{n.status}</em></div>
                           <div style={{ fontSize: 11, color: 'var(--cth-ink-500)' }}>
-                            Owner: {n.owner ?? 'unassigned'} | Retries: {n.retries}/{n.maxRetries} | Ready: {n.ready ? 'Yes' : 'No'}
+                            Assignee: {n.assignee ?? 'unassigned'} | Retries: {n.retries}/{n.maxRetries} | Ready: {n.ready ? 'Yes' : 'No'}
                             {n.dependsOn?.length > 0 && ` | DependsOn: ${n.dependsOn.join(', ')}`}
                           </div>
                         </div>

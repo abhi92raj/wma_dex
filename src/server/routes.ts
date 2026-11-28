@@ -18,7 +18,7 @@ import type { TelemetryCollector } from '../main/telemetry';
 import type { ObservabilityStore, ObservabilityKind } from './observability';
 import type { ScrollbackBuffer } from './scrollback';
 import { listAgentTemplates, saveAgentTemplate, deleteAgentTemplate, type AgentTemplate } from './agentTemplates';
-import { buildOrchestrationGraph, retryHiveTask, resolveTaskApproval } from './orchestration';
+import { buildOrchestrationGraph, retryHiveTask, resolveTaskApproval, requestTaskApproval } from './orchestration';
 import { ENGINE_NAME, ENGINE_MONOGRAM } from '../shared/engine';
 import modelCatalog from '../shared/modelCatalog.json';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -226,7 +226,7 @@ export function registerHiveRoutes(deps: RouteDeps): void {
       deps.observability.record({
         kind: 'task',
         source: 'recorded',
-        agentId: task?.owner,
+        agentId: task?.assignee,
         taskId: task?.id,
         summary: `Task created: ${task?.title ?? task?.id}`,
         details: { task }
@@ -242,7 +242,7 @@ export function registerHiveRoutes(deps: RouteDeps): void {
       deps.observability.record({
         kind: patch?.status === 'failed' ? 'error' : 'task',
         source: 'recorded',
-        agentId: patch?.owner,
+        agentId: patch?.assignee,
         taskId: params.taskId,
         summary: `Task updated (${params.taskId}): ${JSON.stringify(patch)}`,
         details: { patch }
@@ -409,9 +409,19 @@ export function registerOrchestrationRoutes(deps: RouteDeps): void {
     return res;
   });
 
+  // Hold a task for the person's OK (D6): blocked + an Ask me question with Approve / Reject.
+  api.post('/api/orchestration/task/:taskId/request-approval', async (_req, _res, params) => {
+    const res = requestTaskApproval(hive, params.taskId);
+    if (res.ok) {
+      observability.record({ kind: 'task', source: 'recorded', taskId: params.taskId, summary: `Task ${params.taskId} is waiting for approval` });
+    }
+    return res;
+  });
+
   api.post('/api/orchestration/task/:taskId/approval', async (_req, _res, params, body) => {
-    const { approved, note } = body as { approved: boolean; note?: string };
-    const res = resolveTaskApproval(hive, params.taskId, approved, note);
+    const { approved, note } = (body ?? {}) as { approved?: unknown; note?: unknown };
+    if (typeof approved !== 'boolean') return { ok: false, error: 'approved must be true or false' };
+    const res = resolveTaskApproval(hive, params.taskId, approved, typeof note === 'string' && note.trim() ? note.trim() : undefined);
     if (res.ok) {
       observability.record({
         kind: 'task',

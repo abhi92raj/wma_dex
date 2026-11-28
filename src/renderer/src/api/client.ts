@@ -255,6 +255,7 @@ function installWebBridge(): void {
     orchestrationGraph: () => apiFetch('/api/orchestration/graph'),
     retryTask: (taskId: string, maxRetries?: number) => post(`/api/orchestration/task/${encodeURIComponent(taskId)}/retry`, { maxRetries }),
     approveTask: (taskId: string, approved: boolean, note?: string) => post(`/api/orchestration/task/${encodeURIComponent(taskId)}/approval`, { approved, note }),
+    requestTaskApproval: (taskId: string) => post(`/api/orchestration/task/${encodeURIComponent(taskId)}/request-approval`, {}),
 
     // Git and filesystem go through the shared handlers (src/main/ipc/files.ts) over RPC, like the desktop app.
 
