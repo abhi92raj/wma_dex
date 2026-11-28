@@ -75,6 +75,7 @@ import { registerConfigIpc } from './ipc/config';
 import { applyConfigUpdate } from './configUpdate';
 import { registerAgentSetupIpc } from './ipc/agentSetup';
 import { registerCodexIpc } from './ipc/codex';
+import { registerUploadsIpc } from './ipc/uploads';
 import { registerIntegrationsIpc } from './ipc/integrations';
 import { nextContextTrigger } from '../shared/contextTrigger';
 import { registerDataIpc } from './ipc/data';
@@ -5373,34 +5374,8 @@ ipcMain.handle('clipboard:saveImage', async () => {
   }
 });
 
-// Persist a dropped File that carried no resolvable path. macOS file-promise
-// sources (the Cmd Shift 5 screenshot thumbnail among them) can hand Chromium
-// the file's bytes without a stable path webUtils.getPathForFile can name, and
-// the message body needs a PATH the agent Reads. The renderer sends the bytes;
-// the copy written here is app-owned, so it also cannot vanish the way the
-// screencaptureui staging file under TemporaryItems does. (founder, 5 Sep 2026)
-const DROP_SAVE_MAX_BYTES = 64 * 1024 * 1024;
-ipcMain.handle('drop:saveFile', async (_evt, name: unknown, bytes: unknown) => {
-  try {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) {
-      return { ok: false as const, error: 'no bytes' };
-    }
-    if (bytes.byteLength > DROP_SAVE_MAX_BYTES) {
-      return { ok: false as const, error: 'file too large to persist' };
-    }
-    // The name names a file on the user's disk: strip separators and control
-    // characters, keep the tail so the extension survives, never trust it raw.
-    const raw = typeof name === 'string' && name ? name : 'drop';
-    const safe = raw.replace(/[/\\]/g, '').replace(/[\u0000-\u001f]/g, '').slice(-80) || 'drop';
-    const dir = join(app.getPath('temp'), 'cth-drops');
-    mkdirSync(dir, { recursive: true });
-    const dest = join(dir, `${Date.now()}-${safe}`);
-    writeFileSync(dest, bytes);
-    return { ok: true as const, file: { path: dest, name: safe } };
-  } catch (e) {
-    return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
-  }
-});
+// drop:saveFile moved to src/main/ipc/uploads.ts (also the browser's upload path).
+registerUploadsIpc(ipcMain, { tempDir: () => app.getPath('temp') });
 
 
 // ─── IPC: quit confirmation ─────────────────────────────────────────────────

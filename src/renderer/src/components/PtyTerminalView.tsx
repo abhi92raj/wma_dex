@@ -20,6 +20,7 @@ import {
 import { useAppTheme } from '@/design/theme';
 import { useStore } from '@/store/store';
 import { xtermTheme } from '@/design/surfaceTheme';
+import { filesToAttachments } from './fileAttachments';
 
 // Zoom lives in ./terminalFontSize so anything outside the terminal (the message
 // composer) can scale with it too; these aliases keep the call sites below short.
@@ -376,8 +377,11 @@ export function PtyTerminalView({ ptyId, onStreamData, onUserPrompt, onToggleFul
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length === 0) return; // not a file drop — let xterm handle it
     e.preventDefault();
-    const paths = files
-      .map((f) => window.cth.pathForFile(f))
+    // A file with no path (macOS file promises; every file in the browser) is saved first.
+    void filesToAttachments(files).then((atts) => injectDroppedPaths(atts.map((a) => a.path)));
+  };
+  const injectDroppedPaths = (resolved: string[]) => {
+    const paths = resolved
       .filter(Boolean)
       // SECURITY: a dropped filename is attacker-controllable; inject it as an
       // INERT single shell token in the NATIVE backslash-escaped style (what macOS

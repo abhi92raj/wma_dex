@@ -7,6 +7,7 @@
  */
 import type { ClipboardEvent } from 'react';
 import { pasteKind } from '@shared/pasteAttachments';
+import { filesToAttachments } from './fileAttachments';
 
 export interface PastedAttachment { path: string; name: string }
 
@@ -22,7 +23,9 @@ export async function attachmentsFromPaste(e: ClipboardEvent<HTMLElement>): Prom
     const res = await window.cth.saveClipboardImage();
     return res.ok ? [res.file] : [];
   }
-  const atts = files.map((f) => ({ path: window.cth.pathForFile(f), name: f.name })).filter((a) => a.path);
-  if (atts.length) e.preventDefault();
-  return atts;
+  // Pasted files: this box takes them, so the browser's own paste stops before the first await;
+  // a file with no path (every file in the browser) is saved first (components/fileAttachments).
+  if (files.length === 0) return [];
+  e.preventDefault();
+  return filesToAttachments(files);
 }

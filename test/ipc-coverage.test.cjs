@@ -36,6 +36,8 @@ const ELECTRON_ONLY = new Set([
   'ide:dirty', 'floor:open', 'floor:probe',
   // Native file dialog; the browser gets uploads in step 5:
   'kg:addFiles',
+  // Browser override reads navigator.clipboard and saves through drop:saveFile:
+  'clipboard:saveImage',
   'app:cancelClose',
   'app:confirmClose',
   'app:setLoginItem',
@@ -67,8 +69,6 @@ const ELECTRON_ONLY = new Set([
 // Channels remaining to be moved into src/main/ipc/*.ts during Step 4.4.x
 const NOT_YET_MOVED = new Set([
   'app:resetAll',
-  'clipboard:saveImage',
-  'drop:saveFile',
   'hive:textSearch',
   'slack:history',
   'slack:reply',

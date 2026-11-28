@@ -21,6 +21,7 @@ import { attachWants, type AttachWant } from '@shared/attachDialog';
 import { SeasonCorner } from './season/SeasonCorner';
 import { Ignite } from './season/Kit';
 import { notePersonSent } from './season/seasonEvents';
+import { filesToAttachments } from './fileAttachments';
 
 const EMPTY_QUEUE: QueuedMessage[] = [];
 
@@ -107,10 +108,8 @@ export function MessageQueueComposer({ agent }: MessageQueueComposerProps) {
     setDragOver(false);
     const dropped = Array.from(e.dataTransfer?.files ?? []);
     if (!dropped.length) return;
-    const atts = dropped
-      .map((f) => ({ path: window.cth.pathForFile(f), name: f.name }))
-      .filter((a) => a.path);
-    if (atts.length) addAttachments(atts);
+    // A file with no path (macOS file promises; every file in the browser) is saved first.
+    void filesToAttachments(dropped).then((atts) => { if (atts.length) addAttachments(atts); });
   };
 
   // Paste a screenshot (no path → persist the native clipboard image to a temp

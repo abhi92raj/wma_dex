@@ -11,6 +11,7 @@
  */
 import { buildCthApi, type CthTransport } from '../../../preload/cthApi';
 import { chooseFolderInBrowser } from './folderPicker';
+import { attachName } from '../../../shared/attachDialog';
 import { encodeArgs } from '../../../core/rpcWire';
 
 type Listener = (...args: any[]) => void;
@@ -178,6 +179,22 @@ const post = <T = any>(path: string, body?: unknown) =>
 const patch = <T = any>(path: string, body?: unknown) =>
   apiFetch<T>(path, { method: 'PATCH', body: body !== undefined ? JSON.stringify(body) : undefined });
 
+/** Open the browser's file picker; resolves with the chosen files ([] when cancelled). */
+function pickBrowserFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.style.display = 'none';
+    let done = false;
+    const finish = (files: File[]) => { if (done) return; done = true; input.remove(); resolve(files); };
+    input.addEventListener('change', () => finish(Array.from(input.files ?? [])));
+    input.addEventListener('cancel', () => finish([]));
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
 function installWebBridge(): void {
   if (typeof window === 'undefined') return;
   if ((window as any).cth) return; // Electron preload already installed
@@ -282,6 +299,40 @@ function installWebBridge(): void {
     cancelClose: async () => undefined,
     onCloseRequested: () => () => undefined,
     sleepScreen: async () => '',
+    // Uploads (step 5): a browser file has no path on this computer, so it is saved by its bytes
+    // through the shared drop:saveFile handler and attached by the saved path.
+    attachFiles: async (want?: 'any' | 'files' | 'folders') => {
+      if (want === 'folders') {
+        const r = await chooseFolderInBrowser((p) => ws.rpc('web:listFolders', [p]), 'Attach a folder');
+        if (!r.ok) return r;
+        return { ok: true, files: [{ path: r.path, name: attachName(r.path, true) }] }; // same naming as the desktop picker
+      }
+      const picked = await pickBrowserFiles();
+      if (!picked.length) return { ok: false, error: 'cancelled' };
+      const files: Array<{ path: string; name: string }> = [];
+      for (const file of picked) {
+        const res = await ws.rpc('drop:saveFile', [file.name, new Uint8Array(await file.arrayBuffer())]);
+        if (res?.ok) files.push(res.file);
+        else return { ok: false, error: `${file.name}: ${res?.error ?? 'could not be uploaded'}` };
+      }
+      return { ok: true, files };
+    },
+    // A pasted screenshot: read from the browser's clipboard (it asks for permission), then saved.
+    saveClipboardImage: async () => {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const item of items) {
+          const type = item.types.find((t) => t.startsWith('image/'));
+          if (!type) continue;
+          const blob = await item.getType(type);
+          const name = `paste-${Date.now()}.${type === 'image/png' ? 'png' : type.split('/')[1] ?? 'img'}`;
+          return ws.rpc('drop:saveFile', [name, new Uint8Array(await blob.arrayBuffer())]);
+        }
+        return { ok: false, error: 'no image in clipboard' };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    },
     realtimeHasOpenAiKey: async () => false,
 
     // ── DB / Command History ──

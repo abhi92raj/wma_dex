@@ -27,7 +27,7 @@ import { readWorktreeBase } from '../core/worktreeBase';
 import { mergeSavedMissions } from '../main/automationArming';
 import { nextContextTrigger } from '../shared/contextTrigger';
 import { officePaths } from '../core/paths';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { isLoopbackHost } from './security';
 import { cpSync, existsSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep, dirname } from 'node:path';
@@ -48,6 +48,7 @@ import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn'
 import { registerFilesIpc } from '../main/ipc/files';
 import { revealInFileManager } from './osOpen';
 import { registerWebOnlyIpc } from './webOnlyIpc';
+import { registerUploadsIpc } from '../main/ipc/uploads';
 import { registerConfigIpc } from '../main/ipc/config';
 import { createWebHost } from './webHost';
 import { registerAllRoutes, redactConfig, type RouteDeps } from './routes';
@@ -347,6 +348,8 @@ async function main(): Promise<void> {
   });
   registerControlIpc(ipcRegistry, { host, control });
   registerWebOnlyIpc(ipcRegistry);
+  // The browser's upload path: every browser file has no path here, so it is saved by its bytes.
+  registerUploadsIpc(ipcRegistry, { tempDir: () => tmpdir() });
   const presentConfig = (cfg: HarnessConfig) => redactConfig(cfg);
   const configHomeHandler = async (_evt: unknown, payload: unknown) => {
     const p = (payload ?? {}) as { newHome?: unknown; mode?: unknown };

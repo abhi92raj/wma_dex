@@ -34,7 +34,8 @@ export async function connect() {
         const timer = setTimeout(() => { pending.delete(id); reject(new Error(`RPC timeout ${method}`)); }, 30_000);
         pending.set(id, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
         // Same encoding as the browser bridge (src/core/rpcWire.ts): undefined args survive.
-        ws.send(JSON.stringify({ id, method, params: params.map((a) => (a === undefined ? { $md: 'undefined' } : a)) }));
+        ws.send(JSON.stringify({ id, method, params: params.map((a) => (a === undefined ? { $md: 'undefined' }
+          : a instanceof Uint8Array ? { $md: 'bytes', b64: Buffer.from(a).toString('base64') } : a)) }));
       });
     },
     on(channel, fn) {
