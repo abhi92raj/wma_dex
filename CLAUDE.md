@@ -8,8 +8,11 @@ without breaking the Electron build.
 
 1. [docs/WEB_PORT_PROGRESS.md](docs/WEB_PORT_PROGRESS.md) — where things stand, known failures,
    decisions already made, the last handoff note. **Start here.**
-2. [docs/WEB_PORT_PLAN.md](docs/WEB_PORT_PLAN.md) — the step-by-step plan (steps 0–7). Instructions only.
+2. [BUILD.md](BUILD.md) — master guide and order of work; then the step file you're on in
+   [docs/build/](docs/build/) (self-contained instructions, the source of truth) and
+   [docs/build/00-project-brief.md](docs/build/00-project-brief.md) (same rules as this file, for other LLMs).
 3. [docs/WEB_QA_CHECKLIST.md](docs/WEB_QA_CHECKLIST.md) — what "working" means, per feature.
+4. [docs/WEB_PORT_PLAN.md](docs/WEB_PORT_PLAN.md) — original review and architecture (background).
 4. Background only when needed: `docs/ARCHITECTURE.md`, `HIVE.md`, `SPEC.md`, `DESIGN.md`.
 
 ## Hard rules
