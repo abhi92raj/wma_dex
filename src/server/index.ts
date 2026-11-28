@@ -20,6 +20,7 @@
 // This mirrors what electronPaths.ts does for Electron.
 import { ensureSecretsReady, loadOrCreateApiToken, userData, APP_VERSION, REPO_ROOT } from './serverPaths';
 import { registerDataIpc } from '../main/ipc/data';
+import { registerIntegrationsIpc } from '../main/ipc/integrations';
 import { UsageLimits, engineEnv } from '../main/usageLimits';
 import { shellPathReady } from '../main/shellEnv';
 import { readWorktreeBase } from '../core/worktreeBase';
@@ -479,6 +480,7 @@ async function main(): Promise<void> {
     host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner
   });
   registerCodexIpc(ipcRegistry, agentSpawner.codex);
+  registerIntegrationsIpc(ipcRegistry, { hive, brokerGrants: agentSpawner.brokerGrants, BACKEND_KEY_ENV });
   // Knowledge, history, telemetry, memory, GitHub, models, hero, integrity, missions, context
   // triggers, skills, worktrees, app info — same handlers as the desktop app (src/main/ipc/data.ts).
   const usageLimits = new UsageLimits({
