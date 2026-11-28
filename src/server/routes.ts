@@ -57,24 +57,30 @@ function homeChangeRefusal(deps: RouteDeps, nextHome: unknown): string | null {
 
 // ─── Config routes ──────────────────────────────────────────────────────────
 
+/**
+ * The config as the browser may see it: secrets replaced by "is it set" flags. Used for
+ * GET /api/config AND every config:changed broadcast (never send the raw config to a tab).
+ */
+export function redactConfig(cfg: HarnessConfig): Record<string, unknown> {
+  const { slackBotToken, slackAppToken, slackSigningSecret, webhookSecret, ...safe } = cfg as any;
+  return {
+    ...safe,
+    hasSlackBotToken: !!slackBotToken,
+    hasSlackAppToken: !!slackAppToken,
+    hasSlackSigningSecret: !!slackSigningSecret,
+    hasWebhookSecret: !!webhookSecret
+  };
+}
+
 export function registerConfigRoutes(deps: RouteDeps): void {
   const { api } = deps;
 
-  api.get('/api/config', async () => {
-    const cfg = readConfig();
-    // Redact sensitive fields before sending to browser
-    const { slackBotToken, slackAppToken, slackSigningSecret, webhookSecret, ...safe } = cfg as any;
-    return {
-      ...safe,
-      hasSlackBotToken: !!slackBotToken,
-      hasSlackAppToken: !!slackAppToken,
-      hasSlackSigningSecret: !!slackSigningSecret,
-      hasWebhookSecret: !!webhookSecret
-    };
-  });
+  api.get('/api/config', async () => redactConfig(readConfig()));
 
   api.patch('/api/config', async (_req, res, _params, body) => {
-    const patch = body as Partial<HarnessConfig>;
+    const patch = { ...(body as Record<string, unknown>) } as Partial<HarnessConfig> & Record<string, unknown>;
+    // A tab may send back the redacted config it was given: its "is it set" flags are not settings.
+    for (const k of ['hasSlackBotToken', 'hasSlackAppToken', 'hasSlackSigningSecret', 'hasWebhookSecret']) delete patch[k];
     if (patch && 'harnessHome' in patch) {
       const refusal = homeChangeRefusal(deps, patch.harnessHome);
       if (refusal) {
@@ -84,7 +90,6 @@ export function registerConfigRoutes(deps: RouteDeps): void {
       }
     }
     writeConfig(patch);
-    deps.ws.broadcast('config:changed', readConfig());
     return { ok: true };
   });
 
@@ -96,8 +101,7 @@ export function registerConfigRoutes(deps: RouteDeps): void {
     if (result.ok) {
       writeConfig({ harnessHome: path });
       deps.onHarnessHomeReady?.();
-      deps.ws.broadcast('config:changed', readConfig());
-    }
+      }
     return { ...result, office: deps.officeStatus?.() };
   });
 

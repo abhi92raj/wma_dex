@@ -70,6 +70,8 @@ import { registerPtyIpc } from './ipc/pty';
 import { registerWorkersIpc } from './ipc/workers';
 import { registerHiveIpc } from './ipc/hive';
 import { registerControlIpc } from './ipc/control';
+import { registerFilesIpc } from './ipc/files';
+import { registerConfigIpc } from './ipc/config';
 import { listIssues, listCIRuns } from './github';
 import { SlackWebhookServer, SlackReplyServer, postSlackReply, setSlackPostSink, type SlackInboundMessage } from './slack';
 import { downloadSlackFiles } from '../core/slackFiles';
@@ -5425,54 +5427,7 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
 });
 
 
-/** Reveal a path in the OS file browser — Finder, Explorer, or whatever the
- *  Linux desktop registers. Backs ⌘-click on a terminal path we cannot open
- *  ourselves (an image, an archive, an unknown extension).
- *
- *  `showItemInFolder`, NEVER `shell.openPath`, for a file. The path arrives
- *  from agent output, and openPath hands an arbitrary file to its default
- *  application: a printed `installer.dmg` or `.desktop` would be one click from
- *  executing. Revealing only ever opens a file browser, so the worst an agent
- *  can achieve by printing a path is a window at a folder the user could
- *  already open themselves.
- *
- *  Directory packages such as macOS .app bundles can execute through
- *  openPath too. Every kind of path is selected in its parent instead. */
-ipcMain.handle('fs:revealPath', async (_evt, p: unknown) => {
-  if (typeof p !== 'string' || !p.length || p.length > 4096 || p.includes('\0')) {
-    return { ok: false, error: 'bad request' };
-  }
-  const st = await statAbs(p);
-  if (!st.exists) return { ok: false, error: 'not found' };
-  try {
-    shell.showItemInFolder(st.path);
-    return { ok: true };
-  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
 
-/**
- * Delete means TRASH, and it is not a policy this handler is free to revisit.
- *
- * `shell.trashItem` puts the path in the OS bin, where the person who deleted
- * the wrong thing can get it back with the gesture they already know. An
- * `unlink` here would be the app permanently destroying a file on behalf of a
- * click in a tree — and the tree is one row tall, so the click that deletes
- * the file is one pixel from the click that opens it.
- */
-ipcMain.handle('fs:trash', async (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  if (!rel.trim() || rel.includes('\0')) return { ok: false, error: 'invalid args' };
-  const abs = await safeResolve(root, rel);
-  if (!abs) return { ok: false, error: 'path escapes root' };
-  // Trashing the root itself would take the workspace with it.
-  if (abs === await safeResolve(root, '')) return { ok: false, error: 'that is the workspace itself' };
-  try {
-    await shell.trashItem(abs);
-    return { ok: true as const, path: abs };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-});
 
 // ─── IPC: roster mirror (shared between dev and a packaged build) ───────────
 // The renderer's store is built synchronously at module load, before any async
@@ -5486,7 +5441,6 @@ ipcMain.on('config:homeSync', (evt) => { evt.returnValue = readConfig().harnessH
 // ─── IPC: hive, control, memory, files and git (this computer) ──────────────
 // hive:* handlers moved to registerHiveIpc below.
 
-ipcMain.handle('tools:status', () => readToolsStatus(memory));
 ipcMain.handle('skills:local', (_evt, cwd: unknown): LocalSkill[] => {
   const cfg = readConfig();
   const cwds = [...(typeof cwd === 'string' && cwd ? [cwd] : []), ...(cfg.registeredRepos ?? [])];
@@ -5564,84 +5518,18 @@ ipcMain.handle('missions:save', (_evt, missions: unknown) => {
 });
 // workers:history moved to registerWorkersIpc.
 
-ipcMain.handle('fs:listDir', (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return listDir(root, rel);
-});
-ipcMain.handle('fs:readFile', (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return readFileText(root, rel);
-});
-ipcMain.handle('fs:readBinary', (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return readFileBinary(root, rel);
-});
-ipcMain.handle('fs:writeFile', (_evt, root: unknown, rel: unknown, content: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string' || typeof content !== 'string') return { ok: false, error: 'invalid args' };
-  return writeFileText(root, rel, content);
-});
-ipcMain.handle('fs:statAbs', (_evt, p: unknown) => {
-  if (typeof p !== 'string' || p.length > 4096 || p.includes('\0')) return { exists: false, isFile: false, path: '' };
-  return statAbs(p);
-});
-ipcMain.handle('fs:search', (_evt, root: unknown, query: unknown, opts: unknown) => {
-  if (typeof root !== 'string' || typeof query !== 'string') return { ok: false, error: 'invalid args' };
-  return searchInRoot(root, query, opts && typeof opts === 'object' ? (opts as SearchOptions) : {});
-});
-ipcMain.handle('fs:mkdir', (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return makeDirIn(root, rel);
-});
-ipcMain.handle('fs:createFile', (_evt, root: unknown, rel: unknown) => {
-  if (typeof root !== 'string' || typeof rel !== 'string') return { ok: false, error: 'invalid args' };
-  return createFileIn(root, rel);
-});
-ipcMain.handle('fs:rename', (_evt, root: unknown, from: unknown, to: unknown) => {
-  if (typeof root !== 'string' || typeof from !== 'string' || typeof to !== 'string') return { ok: false, error: 'invalid args' };
-  return renameIn(root, from, to);
+// config:setAgentTokenCap (had no handler before: Add Agent / Command Center caps failed) — src/main/ipc/config.ts.
+registerConfigIpc(ipcMain);
+
+// fs:*, git:*, fs:revealPath, fs:trash and tools:status moved to registerFilesIpc (src/main/ipc/files.ts).
+registerFilesIpc(ipcMain, {
+  ptyManager,
+  memory,
+  revealItem: (p) => shell.showItemInFolder(p),
+  trashItem: (p) => shell.trashItem(p)
 });
 
-ipcMain.handle('git:isRepo', (_evt, cwd: unknown) => (typeof cwd === 'string' ? isRepo(cwd) : false));
-ipcMain.handle('git:mainRepo', (_evt, cwd: unknown) => (typeof cwd === 'string' && cwd ? mainRepoRoot(cwd) : null));
-ipcMain.handle('git:branch', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getBranch(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:status', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getStatus(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:log', (_evt, cwd: unknown, n: unknown) => {
-  if (typeof cwd !== 'string') return { error: 'invalid cwd' };
-  return getLog(cwd, typeof n === 'number' ? Math.min(500, Math.max(1, n)) : 50);
-});
-ipcMain.handle('git:branches', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getBranches(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:aheadBehind', (_evt, cwd: unknown) => (typeof cwd === 'string' ? getAheadBehind(cwd) : { error: 'invalid cwd' }));
-ipcMain.handle('git:diff', (_evt, cwd: unknown, relPath: unknown) => {
-  if (typeof cwd !== 'string' || typeof relPath !== 'string') return { ok: false, error: 'invalid args' };
-  return getDiff(cwd, relPath);
-});
-ipcMain.handle('git:logGraph', (_evt, cwd: unknown, n: unknown, skip: unknown) => {
-  if (typeof cwd !== 'string') return { error: 'invalid args' };
-  const count = Math.min(500, Math.max(1, typeof n === 'number' ? n : 200));
-  return getLogGraph(cwd, count, Math.max(0, typeof skip === 'number' ? skip : 0));
-});
-ipcMain.handle('git:commitFiles', (_evt, cwd: unknown, sha: unknown) => {
-  if (typeof cwd !== 'string' || typeof sha !== 'string') return { error: 'invalid args' };
-  return getCommitFiles(cwd, sha);
-});
-ipcMain.handle('git:showFile', (_evt, cwd: unknown, rev: unknown, relPath: unknown) => {
-  if (typeof cwd !== 'string' || typeof rev !== 'string' || typeof relPath !== 'string') return { ok: false, error: 'invalid args' };
-  return getFileAtRev(cwd, rev, relPath);
-});
-ipcMain.handle('git:compareRefs', (_evt, cwd: unknown, base: unknown, head: unknown, mode: unknown) => {
-  if (typeof cwd !== 'string' || typeof base !== 'string' || typeof head !== 'string') return { error: 'invalid args' };
-  return compareRefs(cwd, base, head, mode === 'two' ? 'two' : 'three');
-});
-ipcMain.handle('git:worktrees', (_evt, cwd: unknown) => (typeof cwd === 'string' ? listWorktrees(cwd) : { error: 'invalid args' }));
-ipcMain.handle('git:checkout', (_evt, cwd: unknown, ref: unknown, detach: unknown) => {
-  if (typeof cwd !== 'string' || typeof ref !== 'string') return { ok: false, error: 'invalid args' };
-  // Never swap files under an agent that is working: a terminal in this tree
-  // that wrote output in the last 10 seconds counts as mid run.
-  const busy = ptyManager.list().find((p) =>
-    (p.cwd === cwd || p.cwd.startsWith(cwd.endsWith('/') ? cwd : `${cwd}/`)) && Date.now() - p.lastOutputAt < 10_000);
-  if (busy) return { ok: false, error: `an agent is actively working in this repo (${busy.id}) — try again when it goes quiet` };
-  return checkoutRef(cwd, ref, detach === true);
-});
+
 
 // 0.5.3, feature 24: the worktree list (main/worktreeAdmin.ts holds the rules).
 /** What only the running app knows: where the app makes worktrees, which

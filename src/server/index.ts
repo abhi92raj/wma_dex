@@ -30,11 +30,15 @@ import { registerHiveIpc } from '../main/ipc/hive';
 import { registerControlIpc } from '../main/ipc/control';
 import { RosterStore } from '../main/roster';
 import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn';
+import { registerFilesIpc } from '../main/ipc/files';
+import { revealInFileManager } from './osOpen';
+import { registerWebOnlyIpc } from './webOnlyIpc';
+import { registerConfigIpc } from '../main/ipc/config';
 import { createWebHost } from './webHost';
-import { registerAllRoutes, type RouteDeps } from './routes';
+import { registerAllRoutes, redactConfig, type RouteDeps } from './routes';
 
 import { PtyManager } from '../main/pty';
-import { readConfig } from '../main/config';
+import { readConfig, onConfigWritten } from '../main/config';
 import { HiveManager } from '../main/hive';
 import { HookServer } from '../core/hookServer';
 import { MemoryManager } from '../main/memory';
@@ -315,6 +319,18 @@ async function main(): Promise<void> {
     }
   });
   registerControlIpc(ipcRegistry, { host, control });
+  registerWebOnlyIpc(ipcRegistry);
+  registerConfigIpc(ipcRegistry, { present: redactConfig });
+  // Every config write (any route, any handler) tells every tab — redacted, never the raw config.
+  onConfigWritten((cfg) => ws.broadcast('config:changed', redactConfig(cfg)));
+  registerFilesIpc(ipcRegistry, {
+    ptyManager,
+    memory,
+    // The server runs on this computer, so "reveal" opens this computer's file manager.
+    revealItem: (p) => revealInFileManager(p),
+    // Plain Node has no OS trash. Never fall back to a permanent delete (see the fs:trash doc).
+    trashItem: async () => { throw new Error('Moving to the trash is not available in the browser version yet. Delete it from your file manager.'); }
+  });
   registerHiveIpc(ipcRegistry, {
     hive,
     memory,

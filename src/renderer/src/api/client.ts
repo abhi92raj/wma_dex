@@ -10,6 +10,8 @@
  *   - REST overrides for existing `/api/*` endpoints + browser-safe window/clipboard stubs
  */
 import { buildCthApi, type CthTransport } from '../../../preload/cthApi';
+import { chooseFolderInBrowser } from './folderPicker';
+import { encodeArgs } from '../../../core/rpcWire';
 
 type Listener = (...args: any[]) => void;
 type RawListener = (event: unknown, ...args: any[]) => void;
@@ -137,7 +139,7 @@ class WebSocketBridge {
 
   rpc(method: string, params: unknown[] = []): Promise<any> {
     const id = `req-${this.nextId++}`;
-    const frame = JSON.stringify({ id, method, params });
+    const frame = JSON.stringify({ id, method, params: encodeArgs(params) });
 
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -258,17 +260,32 @@ function installWebBridge(): void {
     retryTask: (taskId: string, maxRetries?: number) => post(`/api/orchestration/task/${encodeURIComponent(taskId)}/retry`, { maxRetries }),
     approveTask: (taskId: string, approved: boolean, note?: string) => post(`/api/orchestration/task/${encodeURIComponent(taskId)}/approval`, { approved, note }),
 
-    // ── Git ──
-    gitStatus: (root: string) => post('/api/git/status', { root }),
-    gitLog: (root: string, count?: number) => post('/api/git/log', { root, count }),
-    gitBranches: (root: string) => post('/api/git/branches', { root }),
-    gitDiff: (root: string, path: string) => post('/api/git/diff', { root, path }),
+    // Git and filesystem go through the shared handlers (src/main/ipc/files.ts) over RPC, like the desktop app.
 
-    // ── Filesystem ──
-    listDir: (root: string, rel?: string) => post('/api/fs/list', { root, rel }),
-    readFile: (root: string, rel: string) => post('/api/fs/read', { root, rel }),
-    writeFile: (root: string, rel: string, content: string) => post('/api/fs/write', { root, rel, content }),
-    searchFiles: (root: string, query: string, options?: any) => post('/api/fs/search', { root, query, options }),
+    // ── Desktop-only APIs: browser replacements (step 5) ──
+    platformKind: 'web' as const,
+    // Native folder dialog → in-page folder picker backed by the server's web:listFolders.
+    chooseFolder: () => chooseFolderInBrowser((p) => ws.rpc('web:listFolders', [p])),
+    // Same rule as the desktop app (https only); OS settings deep links can't open from a browser.
+    openExternal: async (url: string) => {
+      if (typeof url !== 'string' || !url.startsWith('https://')) return { ok: false, error: 'blocked url' };
+      window.open(url, '_blank', 'noopener,noreferrer'); // returns null with noopener; can't detect a blocked popup
+      return { ok: true };
+    },
+    // Notifications: the setting is saved like the desktop app; the browser asks for permission.
+    setNotifications: async (v: boolean) => {
+      if (v && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch { /* ignored */ }
+      }
+      return patch('/api/config', { notifications: v === true }).then(() => apiFetch('/api/config'));
+    },
+    // No such thing in a browser tab: answer honestly instead of erroring.
+    setLoginItem: async () => false,
+    confirmClose: async () => undefined,
+    cancelClose: async () => undefined,
+    onCloseRequested: () => () => undefined,
+    sleepScreen: async () => '',
+    realtimeHasOpenAiKey: async () => false,
 
     // ── DB / Command History ──
     historyPage: (req: any) =>
@@ -307,6 +324,15 @@ function installWebBridge(): void {
     devNoGod: async () => false,
     trackMessageSent: async () => undefined
   };
+
+  // Server notices (breaker stops, etc.) → browser notification when allowed; console otherwise.
+  ws.on('notify', (n: { title?: string; body?: string } | undefined) => {
+    if (!n?.title) return;
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(n.title, { body: n.body ?? '' });
+      else console.info('[notice]', n.title, n.body ?? '');
+    } catch { /* ignored */ }
+  });
 
   (window as any).cth = { ...buildCthApi(transport), ...webOverrides };
   console.info('[web-bridge] Browser CthTransport installed on window.cth (no Proxy)');

@@ -8,6 +8,7 @@
 import type { PtyOwner } from '../core/host';
 import type { IpcLike } from '../core/ipcLike';
 import type { MdWebSocketServer } from './wsServer';
+import { decodeArgs } from '../core/rpcWire';
 
 export type { IpcLike };
 export type IpcEvt = { sender: PtyOwner; clientId: string };
@@ -22,7 +23,7 @@ export class IpcRegistry implements IpcLike {
     this.ws.handle(channel, async (params, clientId) => {
       const sender = this.ws.ownerFor(clientId) ?? this.ws.broadcastOwner();
       const evt: IpcEvt = { sender, clientId };
-      const args = Array.isArray(params) ? params : params === undefined ? [] : [params];
+      const args = decodeArgs(Array.isArray(params) ? params : params === undefined ? [] : [params]);
       return fn(evt, ...args);
     });
   }
