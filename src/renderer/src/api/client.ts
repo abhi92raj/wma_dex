@@ -201,10 +201,6 @@ function installWebBridge(): void {
 
   const webOverrides: Record<string, any> = {
     // ── Config ──
-    getConfig: () => apiFetch('/api/config'),
-    updateConfig: (p: any) => patch('/api/config', p).then(() => apiFetch('/api/config')),
-    ensureHarnessHome: (path: string) => post('/api/config/harness-home', { path }),
-    folderState: (path: string) => post('/api/config/folder-state', { path }),
     onConfigChanged: (cb: Listener) => ws.on('config:changed', cb),
 
     // ── PTY / Terminal (RPC via registerPtyIpc; keep scrollback-aware onPtyData + onPtyExit) ──

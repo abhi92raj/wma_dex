@@ -13,7 +13,7 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
-| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4, fs/git/tools, config:setAgentTokenCap done) | All gates green; server tests 31/31 | `NOT_YET_MOVED` 112 (largest: integrations 10, config 10, slack 8, pty CLI-setup 7, kg 7, codex 6). Server spawn path is real (createSpawnAgent). Next: CLI setup `pty:*` + `codex:*` (4.4.6), then config/providerKey/customSecret (4.4.5). |
+| 4 | Shared IPC contract | In progress (4.1–4.3, 4.5, 4.4.1–4.4.4, fs/git/tools, config:setAgentTokenCap, 4.4.6 wired) | All gates green; server tests 31/31 | CLI setup and Codex approval now use shared registrars on Electron and server. Missing-CLI state and Codex approval list RPCs verified; interactive Codex hold/approve and CLI install remain unverified. Next: 4.4.5 config/providerKey/customSecret. |
 | 5 | Browser replacements | In progress | Picker verified in headless Edge | Done: folder picker (`web:listFolders`), openExternal (https only), notifications, login item/close/sleep/voice answered, `platformKind`, reveal (OS file manager), trash refused. Left: uploads (`pathForFile`, attach, clipboard image, hire import, kg files), UI guards for hidden controls. |
 | 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
 | 7 | Packaging and docs | Not started | — | Must resolve B-ENV-4 properly (plan 7.3). |
@@ -143,6 +143,23 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-28 — CLI setup and Codex approvals — step 4.4.6
+Done:        Added `src/main/ipc/codex.ts` and `src/main/ipc/agentSetup.ts`; both Electron and the
+             server register them with app-specific state adapters. The server retains Codex holds,
+             shows held-folder details, allows held starts, persists approvals, and withdraws them.
+             CLI missing/setup state and install, login, manual setup, and start actions are wired.
+             Browser login links are returned only after provider trust checks; `terminalPool.ts`
+             opens a tab reserved during the click gesture. Missing-card and Codex state RPCs are
+             covered in `test/server-agent-spawn.test.mjs`. Removed 13 channels from `NOT_YET_MOVED`.
+Verified:    `npm run typecheck` ✓; `npm run build` ✓; `npm run test:server` ✓ 31/31; IPC coverage
+             guard ✓. Tests used a temporary Node `os.userInfo` shim because the host call fails with
+             `uv_os_get_passwd returned ENOMEM`, and added Git for Windows to PATH.
+Not verified:Interactive Codex hold/approve/start and CLI install/sign-in flows in a browser. No CLI
+             was run and onboarding was not completed.
+Next:        4.4.5 — config, providerKey, customSecret, and folder handlers.
+Watch out:   Never install or sign in to the user's real CLI. Use a fake CLI and throwaway office for
+             future interactive verification; project `.codex` settings must remain held until OK.
 
 ### 2026-11-28 — review of Gemini's step 4 work + core browser flow
 Reviewed:    Gemini's uncommitted 4.1–4.3, 4.5, 4.4.1–4.4.4. Verified the preload move is verbatim (type-only

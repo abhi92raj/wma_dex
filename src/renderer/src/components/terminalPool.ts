@@ -732,7 +732,17 @@ export function useCliLogin(ptyId: string | undefined): LoginPrompt | null {
  *  and the pty the code goes into. dismiss clears the modal here at once. */
 export async function actOnLogin(ptyId: string, action: 'open-link' | 'paste' | 'dismiss', text?: string): Promise<{ ok: boolean; error?: string }> {
   if (action === 'dismiss') { const entry = pool.get(ptyId); if (entry) setLogin(entry, null); }
-  return window.cth.loginAct(ptyId, action, text);
+  // Reserve the browser tab during the click gesture; the server verifies the
+  // URL from the CLI output and returns only that vouched address.
+  const platformKind = (window.cth as typeof window.cth & { platformKind?: string }).platformKind;
+  const popup = action === 'open-link' && platformKind === 'web' ? window.open('about:blank', '_blank') : null;
+  if (popup) popup.opener = null;
+  const result = await window.cth.loginAct(ptyId, action, text) as { ok: boolean; error?: string; openUrl?: string };
+  if (popup) {
+    if (result.ok && typeof result.openUrl === 'string' && /^https?:\/\//i.test(result.openUrl)) popup.location.replace(result.openUrl);
+    else popup.close();
+  }
+  return result;
 }
 
 function setCliSetup(entry: TerminalEntry, state: CliSetupState | null): void {

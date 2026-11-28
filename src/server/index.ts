@@ -20,11 +20,17 @@
 // This mirrors what electronPaths.ts does for Electron.
 import { ensureSecretsReady, loadOrCreateApiToken, userData } from './serverPaths';
 import { isLoopbackHost } from './security';
+import { cpSync, existsSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { HttpApi } from './httpApi';
 import { MdWebSocketServer } from './wsServer';
 import { IpcRegistry } from './ipcRegistry';
 import { registerPtyIpc } from '../main/ipc/pty';
+import { registerCodexIpc } from '../main/ipc/codex';
+import { registerAgentSetupIpc } from '../main/ipc/agentSetup';
+import { applyConfigUpdate } from '../main/configUpdate';
+import { analytics } from '../main/analytics';
 import { registerWorkersIpc } from '../main/ipc/workers';
 import { registerHiveIpc } from '../main/ipc/hive';
 import { registerControlIpc } from '../main/ipc/control';
@@ -38,7 +44,13 @@ import { createWebHost } from './webHost';
 import { registerAllRoutes, redactConfig, type RouteDeps } from './routes';
 
 import { PtyManager } from '../main/pty';
-import { readConfig, onConfigWritten } from '../main/config';
+import { readConfig, writeConfig, onConfigWritten, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, ensureHarnessHome, type HarnessConfig } from '../main/config';
+import { folderState, expandTilde } from '../main/fs';
+import { removeCodexMemory } from '../main/codexMemory';
+import * as integrations from '../main/integrations';
+import { BACKEND_KEY_ENV } from './agentSpawn';
+import { CUSTOM_SECRET_PREFIX, customSecretNames, customSecretRef, secretNameProblem } from '../shared/customSecrets';
+import { samePath } from '../main/floorLock';
 import { HiveManager } from '../main/hive';
 import { HookServer } from '../core/hookServer';
 import { MemoryManager } from '../main/memory';
@@ -320,7 +332,112 @@ async function main(): Promise<void> {
   });
   registerControlIpc(ipcRegistry, { host, control });
   registerWebOnlyIpc(ipcRegistry);
-  registerConfigIpc(ipcRegistry, { present: redactConfig });
+  const presentConfig = (cfg: HarnessConfig) => redactConfig(cfg);
+  const configHomeHandler = async (_evt: unknown, payload: unknown) => {
+    const p = (payload ?? {}) as { newHome?: unknown; mode?: unknown };
+    if (typeof p.newHome !== 'string' || !p.newHome.trim()) return { ok: false, error: 'invalid newHome' };
+    const newHome = resolve(expandTilde(p.newHome));
+    const oldRaw = readConfig().harnessHome;
+    const oldHome = oldRaw ? resolve(oldRaw) : null;
+    if (oldHome && samePath(oldHome, newHome)) return { ok: false, error: 'That is already the current home folder.' };
+    if (oldHome) {
+      const a = relative(oldHome, newHome);
+      const b = relative(newHome, oldHome);
+      const nested = (r: string) => r === '' || (r !== '..' && !r.startsWith(`..${sep}`) && !isAbsolute(r));
+      if (nested(a) || nested(b)) return { ok: false, error: 'Pick a folder that is not inside (or a parent of) the current home.' };
+    }
+    const office = officeStatus();
+    if (office.running && office.home && !samePath(office.home, newHome)) {
+      return { ok: false, error: `The office is running on ${office.home}. Stop the server, then choose the new folder.` };
+    }
+    if (ptyManager.list().length > 0) return { ok: false, error: 'Stop running agents before changing the office folder.' };
+    const ensured = ensureHarnessHome(newHome);
+    if (!ensured.ok) return ensured;
+    if (p.mode !== 'fresh' && oldHome) {
+      try {
+        for (const item of ['hive', 'palace', 'palace.rebuilt-056', 'roster.json', 'roster-backups']) {
+          const src = join(oldHome, item);
+          if (existsSync(src)) cpSync(src, join(newHome, item), { recursive: true, force: true, dereference: false });
+        }
+      } catch (e) {
+        return { ok: false, error: `Could not copy data: ${e instanceof Error ? e.message : String(e)}` };
+      }
+    }
+    writeConfig({ harnessHome: newHome });
+    ensureOfficeStarted();
+    return { ok: true };
+  };
+  const safeWrite = (write: () => HarnessConfig) => presentConfig(write());
+  registerConfigIpc(ipcRegistry, {
+    present: presentConfig,
+    handlers: {
+      'config:get': () => presentConfig(readConfig()),
+      'config:update': (_evt, input: Partial<HarnessConfig>) => {
+        const patch = { ...(input ?? {}) } as Partial<HarnessConfig> & Record<string, unknown>;
+        for (const key of ['hasSlackBotToken', 'hasSlackAppToken', 'hasSlackSigningSecret', 'hasWebhookSecret']) delete patch[key];
+        const current = readConfig();
+        // Onboarding sets the FIRST home through this call (OnboardingWizard → updateConfig), exactly
+        // like the desktop app. Changing an existing home is config:changeHome's job (decision D10).
+        if ('harnessHome' in patch && current.harnessHome && patch.harnessHome !== current.harnessHome) {
+          throw new Error('Use config:changeHome to change the office folder.');
+        }
+        // Same body as the desktop settings save (src/main/configUpdate.ts): field normalisation,
+        // context-message cap, hive mirrors, and — on the unset → set home transition — the office start.
+        return safeWrite(() => applyConfigUpdate(patch, {
+          hive,
+          analytics,
+          bootstrapOffice: () => { ensureOfficeStarted(); },
+          afterWrite: ({ wasOnboarded, next }) => {
+            if (!wasOnboarded && next.onboardingComplete) analytics.track('onboarding_completed', { provider: next.godProvider ?? 'claude' });
+          }
+        }));
+      },
+      'config:setAgentMcp': (_evt, agentId, mcpId, enabled) => safeWrite(() => setAgentMcp(agentId, mcpId, enabled)),
+      'config:setAgentSkillOff': (_evt, agentId, skill, off) => safeWrite(() => setAgentSkillOff(agentId, skill, off)),
+      'config:setAgentCodexMemory': (_evt, agentId, on) => {
+        const root = hive.root();
+        const agent = typeof agentId === 'string' && root ? hive.registry().agents[agentId] : undefined;
+        if (on === true && agent?.provider !== 'codex') throw new Error('codex memory is for Codex agents only');
+        const cfg = setAgentCodexMemory(agentId, on);
+        if (on === false && agent && root) removeCodexMemory(join(root, 'agents', agentId as string));
+        return presentConfig(cfg);
+      },
+      'config:skillsOffAtLaunch': () => ({}),
+      'config:saveAvatar': (_evt, input) => safeWrite(() => saveAvatar(input)),
+      'config:deleteAvatar': (_evt, id) => safeWrite(() => deleteAvatar(id)),
+      'config:ensureHome': (_evt, path) => typeof path === 'string' && path.length > 0
+        ? ensureHarnessHome(path) : { ok: false, error: 'invalid path' },
+      'config:changeHome': configHomeHandler,
+      'folder:state': (_evt, path) => folderState(path),
+      'providerKey:set': (_evt, payload) => {
+        const p = (payload ?? {}) as { backend?: unknown; key?: unknown };
+        if (typeof p.backend !== 'string' || !Object.hasOwn(BACKEND_KEY_ENV, p.backend)) return { ok: false, error: 'unknown backend' };
+        if (typeof p.key !== 'string' || !p.key) return { ok: false, error: 'key required' };
+        return integrations.setSecret(`apikey:${p.backend}`, { kind: 'env' }, p.key);
+      },
+      'providerKey:has': (_evt, backend) => typeof backend === 'string' && Object.hasOwn(BACKEND_KEY_ENV, backend)
+        ? integrations.hasSecret(`apikey:${backend}`) : false,
+      'providerKey:clear': (_evt, backend) => {
+        if (typeof backend !== 'string' || !Object.hasOwn(BACKEND_KEY_ENV, backend)) return { ok: false, error: 'unknown backend' };
+        try { integrations.deleteSecret(`apikey:${backend}`); return { ok: true }; }
+        catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+      },
+      'customSecret:list': () => customSecretNames(integrations.listSecretRefs()),
+      'customSecret:set': (_evt, payload) => {
+        const p = (payload ?? {}) as { name?: unknown; value?: unknown };
+        if (typeof p.name !== 'string') return { ok: false, error: 'name required' };
+        const problem = secretNameProblem(p.name);
+        if (problem) return { ok: false, error: `${p.name || 'name'}: ${problem === 'reserved' ? 'the harness sets this one itself' : 'use only capitals, digits and underscores'}` };
+        if (typeof p.value !== 'string' || !p.value) return { ok: false, error: 'value required' };
+        return integrations.setSecret(customSecretRef(p.name), { kind: 'env' }, p.value);
+      },
+      'customSecret:remove': (_evt, name) => {
+        if (typeof name !== 'string' || secretNameProblem(name)) return { ok: false, error: 'unknown secret' };
+        try { integrations.deleteSecret(customSecretRef(name)); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+        return { ok: true };
+      }
+    }
+  });
   // Every config write (any route, any handler) tells every tab — redacted, never the raw config.
   onConfigWritten((cfg) => ws.broadcast('config:changed', redactConfig(cfg)));
   registerFilesIpc(ipcRegistry, {
@@ -353,6 +470,8 @@ async function main(): Promise<void> {
   agentSpawner = createServerAgentSpawner({
     host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner
   });
+  registerCodexIpc(ipcRegistry, agentSpawner.codex);
+  registerAgentSetupIpc(ipcRegistry, agentSpawner.cli);
   void agentSpawner.startBroker();
   registerPtyIpc(ipcRegistry, {
     ptyManager,

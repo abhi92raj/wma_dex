@@ -72,6 +72,9 @@ import { registerHiveIpc } from './ipc/hive';
 import { registerControlIpc } from './ipc/control';
 import { registerFilesIpc } from './ipc/files';
 import { registerConfigIpc } from './ipc/config';
+import { applyConfigUpdate } from './configUpdate';
+import { registerAgentSetupIpc } from './ipc/agentSetup';
+import { registerCodexIpc } from './ipc/codex';
 import { listIssues, listCIRuns } from './github';
 import { SlackWebhookServer, SlackReplyServer, postSlackReply, setSlackPostSink, type SlackInboundMessage } from './slack';
 import { downloadSlackFiles } from '../core/slackFiles';
@@ -4695,138 +4698,88 @@ function startAgent(opts: AgentSpawnOptions, owner: Electron.WebContents | null)
  *  (the grid is cleared first, like the relaunch after an install), a binary
  *  still missing runs its installer, and the manual rung just draws the card
  *  again. Only a spawn that stopped at the card can be resumed this way. */
-/** I2 part 2: the sign in modal's buttons. The link opened is the one main
- *  read from the CLI, never a string the renderer sends; a pasted code goes
- *  into the pty followed by Enter, as the person would have typed it;
- *  dismiss closes this ask for good. */
-ipcMain.handle('pty:loginAct', async (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { id?: unknown; action?: unknown; text?: unknown };
-  if (typeof p.id !== 'string') return { ok: false, error: 'invalid id' };
-  const prompt = loginWatcher.current(p.id);
-  if (p.action === 'dismiss') { loginWatcher.dismiss(p.id); return { ok: true }; }
-  if (!prompt) return { ok: false, error: 'no-prompt' };
-  if (p.action === 'open-link') {
-    // Only a link this provider's own recipe read, on that provider's sign in
-    // host: a terminal carries model and tool output too, and the app vouches
-    // for nothing it did not recognise (the modal shows such a link as text).
-    // A CLI on this computer: its localhost callback is its own. What opens is the parsed address.
-    const href = loginLinkToOpen(prompt.provider, prompt.url, { local: true });
-    if (!prompt.trusted || prompt.recipe !== 'provider' || href === null) return { ok: false, error: 'link-not-vouched' };
-    await shell.openExternal(href);
+registerAgentSetupIpc(ipcMain, {
+  install: async (id) => {
+    const paused = pendingCliMissing.get(id);
+    if (!paused) return { ok: false, error: 'nothing-to-install' };
+    const bin = paused.opts.command.trim().split(/\s+/)[0] || paused.opts.command;
+    await launchEnvReady();
+    if (ptyManager.isCommandAvailable(bin)) {
+      pendingCliMissing.delete(id);
+      const wc = (paused.owner && !paused.owner.isDestroyed()) ? paused.owner : liveWebContents();
+      try { wc?.send(`pty:relaunch:${id}`); } catch { /* window gone */ }
+      return spawnAgentCore({ ...paused.opts, noAutoInstall: true }, paused.owner);
+    }
+    if (paused.state.rung === 'manual') {
+      sendCliMissing(id, paused.owner, paused.state);
+      return { ok: true, cwd: paused.opts.cwd, cliMissing: paused.state };
+    }
+    return spawnAgentCore({ ...paused.opts, installNow: true, guidedSetup: true }, paused.owner);
+  },
+  missingState: (id) => pendingCliMissing.get(id)?.state ?? null,
+  setupState: (id) => pendingCliSetup.get(id)?.state ?? null,
+  start: async (id, opts) => {
+    const setup = pendingCliSetup.get(id);
+    if (!setup) return { ok: false, error: 'nothing-to-start' };
+    if (setup.state.phase === 'installing') return { ok: false, error: 'still-installing' };
+    const anyway = opts === 'anyway';
+    if (!setupCanStart(setup.state) && !(anyway && setupCanStartAnyway(setup.state))) return { ok: false, error: 'not-signed-in' };
+    return startAgentAfterSetup(id);
+  },
+  login: (id) => {
+    const setup = pendingCliSetup.get(id);
+    if (!setup || setup.state.phase !== 'signin' || setup.state.login === 'running' || !setup.state.loginCommand) return { ok: false, error: 'nothing-to-run' };
+    runLoginStep(id);
     return { ok: true };
+  },
+  manual: (id) => openManualSetup(id),
+  loginAction: async (payload) => {
+    const p = (payload ?? {}) as { id?: unknown; action?: unknown; text?: unknown };
+    if (typeof p.id !== 'string') return { ok: false, error: 'invalid id' };
+    const prompt = loginWatcher.current(p.id);
+    if (p.action === 'dismiss') { loginWatcher.dismiss(p.id); return { ok: true }; }
+    if (!prompt) return { ok: false, error: 'no-prompt' };
+    if (p.action === 'open-link') {
+      const href = loginLinkToOpen(prompt.provider, prompt.url, { local: true });
+      if (!prompt.trusted || prompt.recipe !== 'provider' || href === null) return { ok: false, error: 'link-not-vouched' };
+      await shell.openExternal(href);
+      return { ok: true };
+    }
+    if (p.action === 'paste') {
+      if (typeof p.text !== 'string' || !p.text.trim()) return { ok: false, error: 'text required' };
+      const code = p.text.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+      return ptyManager.write(p.id, code + '\r');
+    }
+    return { ok: false, error: 'unknown action' };
   }
-  if (p.action === 'paste') {
-    if (typeof p.text !== 'string' || !p.text.trim()) return { ok: false, error: 'text required' };
-    // One line, no control characters: a code, never a script.
-    const code = p.text.replace(/[\u0000-\u001f\u007f]/g, '').trim();
-    return ptyManager.write(p.id, code + '\r');
-  }
-  return { ok: false, error: 'unknown action' };
 });
-ipcMain.handle('pty:installCli', async (_evt, id: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const paused = pendingCliMissing.get(id);
-  if (!paused) return { ok: false, error: 'nothing-to-install' };
-  const bin = paused.opts.command.trim().split(/\s+/)[0] || paused.opts.command;
-  await launchEnvReady();
-  if (ptyManager.isCommandAvailable(bin)) {
-    // Installed by hand since the card was drawn: start it, no installer.
-    pendingCliMissing.delete(id);
-    const wc = (paused.owner && !paused.owner.isDestroyed()) ? paused.owner : liveWebContents();
-    try { wc?.send(`pty:relaunch:${id}`); } catch { /* window gone */ }
-    return spawnAgentCore({ ...paused.opts, noAutoInstall: true }, paused.owner);
-  }
-  if (paused.state.rung === 'manual') {
-    sendCliMissing(id, paused.owner, paused.state);
-    return { ok: true, cwd: paused.opts.cwd, cliMissing: paused.state };
-  }
-  return spawnAgentCore({ ...paused.opts, installNow: true, guidedSetup: true }, paused.owner);
-});
-// F3 (0.5.3, founder 24 Sep 2026): the card's push reaches only a terminal
-// that is already listening. A pty that stopped at the card BEFORE its
-// terminal existed (an agent respawned at app start, a screen opened later)
-// left a silent blank grid, so the pool asks once at acquire.
-ipcMain.handle('pty:cliMissingState', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return null;
-  return pendingCliMissing.get(id)?.state ?? null;
-});
-/** Batch 2: the setup phase for a terminal opened after it began (same reason
- *  as pty:cliMissingState). */
-ipcMain.handle('pty:cliSetupState', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return null;
-  return pendingCliSetup.get(id)?.state ?? null;
-});
-/** Batch 2: "Setup complete, start agent". The login terminal (and the install
- *  output above it) is discarded: the login is killed if it is still running,
- *  the renderer wipes the grid, and the agent starts fresh into the same pty.
- *  Refused while the installer still runs: there is nothing to start yet. */
-ipcMain.handle('pty:cliSetupStart', async (_evt, id: unknown, opts?: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const setup = pendingCliSetup.get(id);
-  if (!setup) return { ok: false, error: 'nothing-to-start' };
-  if (setup.state.phase === 'installing') return { ok: false, error: 'still-installing' };
-  const anyway = opts === 'anyway';
-  if (!setupCanStart(setup.state) && !(anyway && setupCanStartAnyway(setup.state))) return { ok: false, error: 'not-signed-in' };
-  return startAgentAfterSetup(id);
-});
-/** The person allows the folders a held Codex start named. The OK
- *  is kept (config codexLayerOptIns, and this run's memory) and the agent
- *  starts. Only the folders main found are recorded, never a path from the
- *  renderer. A config that cannot be written (R2) keeps the OK until a restart. */
-ipcMain.handle('codex:allowFolder', async (_evt, id: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const held = endCodexHold(id);
-  if (!held) return { ok: false, error: 'nothing-to-start' };
-  for (const f of held.folders) { codexFoldersAllowedThisRun.add(f); codexWaitingFolders.delete(f); }
-  allowCodexLayerFolders(held.folders);
-  hive.appendLog({ kind: 'codex-folders-allowed', agent: held.opts.hive?.id ?? null, folders: held.folders });
-  return spawnAgentCore(held.opts, held.owner);
-});
-/** Settings, Codex folders: the folders a start with
- *  no card waits on, each with what the card would show. */
-ipcMain.handle('codex:waitingFolders', (): CodexWaitingFolder[] => codexWaitingList());
-/** Allow one waiting folder, recorded like an Allow. Only a folder on the
- *  waiting list, by exact match: never another path from the window. It starts
- *  nothing; whoever asked starts the agent again. */
-ipcMain.handle('codex:allowWaitingFolder', (_evt, folder: unknown) => {
-  if (typeof folder !== 'string' || !codexWaitingList().some((w) => w.folder === folder)) return { ok: false, error: 'not-waiting' };
-  codexWaitingFolders.delete(folder);
-  codexFoldersAllowedThisRun.add(folder);
-  allowCodexLayerFolders([folder]);
-  hive.appendLog({ kind: 'codex-folders-allowed', agent: null, folders: [folder], via: 'settings' });
-  return { ok: true };
-});
-/** The held card for a terminal opened after the start was held
- *  (same reason as pty:cliMissingState). Null when nothing is held. */
-ipcMain.handle('codex:heldFolders', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return null;
-  return pendingCodexFolders.get(id)?.state ?? null;
-});
-/** Settings, Agents & Models: the folders allowed so far, and a
- *  withdraw that applies from each agent's next start. */
-ipcMain.handle('codex:allowedFolders', (): string[] => codexAllowedFolders());
-ipcMain.handle('codex:withdrawFolder', (_evt, folder: unknown): string[] => {
-  if (typeof folder === 'string') {
+registerCodexIpc(ipcMain, {
+  allowHeld: async (id) => {
+    const held = endCodexHold(id);
+    if (!held) return { ok: false, error: 'nothing-to-start' };
+    for (const f of held.folders) { codexFoldersAllowedThisRun.add(f); codexWaitingFolders.delete(f); }
+    allowCodexLayerFolders(held.folders);
+    hive.appendLog({ kind: 'codex-folders-allowed', agent: held.opts.hive?.id ?? null, folders: held.folders });
+    return spawnAgentCore(held.opts, held.owner);
+  },
+  held: (id) => pendingCodexFolders.get(id)?.state ?? null,
+  waiting: () => codexWaitingList(),
+  allowWaiting: (folder) => {
+    if (!codexWaitingList().some((w) => w.folder === folder)) return { ok: false, error: 'not-waiting' };
+    codexWaitingFolders.delete(folder);
+    codexFoldersAllowedThisRun.add(folder);
+    allowCodexLayerFolders([folder]);
+    hive.appendLog({ kind: 'codex-folders-allowed', agent: null, folders: [folder], via: 'settings' });
+    return { ok: true };
+  },
+  allowed: () => codexAllowedFolders(),
+  withdraw: (folder) => {
     const before = codexAllowedFolders();
     codexFoldersAllowedThisRun.delete(folder);
     withdrawCodexLayerFolder(folder);
     if (before.includes(folder)) hive.appendLog({ kind: 'codex-folder-withdrawn', folder });
+    return codexAllowedFolders();
   }
-  return codexAllowedFolders();
-});
-/** Batch 4: "Set up manually", from the failed install card or the sign in
- *  panel. */
-ipcMain.handle('pty:cliSetupManual', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  return openManualSetup(id);
-});
-/** Batch 2: "Sign in again" after a login that did not finish. */
-ipcMain.handle('pty:cliSetupLogin', (_evt, id: unknown) => {
-  if (typeof id !== 'string') return { ok: false, error: 'invalid id' };
-  const setup = pendingCliSetup.get(id);
-  if (!setup || setup.state.phase !== 'signin' || setup.state.login === 'running' || !setup.state.loginCommand) return { ok: false, error: 'nothing-to-run' };
-  runLoginStep(id);
-  return { ok: true };
 });
 ipcMain.handle('pty:sleepScreen', (_evt, id: unknown) => {
   if (typeof id !== 'string' || ptyManager.info(id)) return '';
@@ -5075,31 +5028,6 @@ void app.whenReady().then(() => {
 // can SET a key and ASK whether one is set (boolean) — it can never read the
 // plaintext back. Keys are materialized MAIN-ONLY at spawn (spawnAgentCore). Base
 // URLs are non-secret and ride HarnessConfig.providerBaseUrls (normal config save).
-ipcMain.handle('providerKey:set', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { backend?: unknown; key?: unknown };
-  if (typeof p.backend !== 'string' || !(p.backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
-  if (typeof p.key !== 'string' || !p.key) return { ok: false, error: 'key required' };
-  return integrations.setSecret(providerKeyRef(p.backend), { kind: 'env' }, p.key);
-});
-ipcMain.handle('providerKey:has', (_evt, backend: unknown) =>
-  typeof backend === 'string' ? integrations.hasSecret(providerKeyRef(backend)) : false);
-ipcMain.handle('providerKey:clear', (_evt, backend: unknown) => {
-  if (typeof backend !== 'string' || !(backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
-  try { integrations.deleteSecret(providerKeyRef(backend)); return { ok: true }; }
-  catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-});
-ipcMain.handle('customSecret:list', (evt) => {
-  return customSecretNames(integrations.listSecretRefs());
-});
-ipcMain.handle('customSecret:set', (_evt, payload: unknown) => {
-  const p = (payload ?? {}) as { name?: unknown; value?: unknown };
-  if (typeof p.name !== 'string') return { ok: false, error: 'name required' };
-  const problem = secretNameProblem(p.name);
-  if (problem) return { ok: false, error: `${p.name || 'name'}: ${problem === 'reserved' ? 'the harness sets this one itself' : 'use only capitals, digits and underscores'}` };
-  if (typeof p.value !== 'string' || !p.value) return { ok: false, error: 'value required' };
-  const saved = integrations.setSecret(customSecretRef(p.name), { kind: 'env' }, p.value);
-  return saved;
-});
 // The key check (preview 15): keys that wait for the person's yes, and Done. Values never leave main.
 const PROVIDER_NAMES: Record<string, string> = { anthropic: 'Anthropic', openai: 'OpenAI', google: 'Google', openrouter: 'OpenRouter', groq: 'Groq' };
 const keyCheck = keyCheckHandlers({
@@ -5120,11 +5048,6 @@ const keyCheck = keyCheckHandlers({
 });
 ipcMain.handle('integrations:keyCheck', () => keyCheck.list());
 ipcMain.handle('integrations:keyCheckAnswer', (_evt, payload: unknown) => keyCheck.answer(payload));
-ipcMain.handle('customSecret:remove', (_evt, name: unknown) => {
-  if (typeof name !== 'string' || secretNameProblem(name)) return { ok: false, error: 'unknown secret' };
-  try { integrations.deleteSecret(customSecretRef(name)); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
-  return { ok: true };
-});
 // Probe an integration's reachability through the broker's own auth path (admin-only;
 // runs in main, so the secret is used but never returned — only the upstream status).
 ipcMain.handle('integrations:test', async (evt, payload: unknown) => {
@@ -5189,9 +5112,6 @@ ipcMain.handle('integrations:activity', (evt, key: unknown) => {
   const nameOf = (id: string): string | undefined => reg.agents[id]?.name ?? (id === 'god' && reg.godId ? reg.agents[reg.godId]?.name : undefined);
   return integrationActivity(root ? join(root, 'log.jsonl') : null, key, { nameOf });
 });
-ipcMain.handle('config:get', (evt): HarnessConfig | Promise<HarnessConfig> => {
-  return readConfig();
-});
 // The settings file, agent list or board that exists but does not read: each is
 // kept as it is with a copy beside it, and writes to it pause (damagedFile.ts).
 // The window polls this for its banner.
@@ -5236,107 +5156,42 @@ ipcMain.handle('graphics:restart', () => {
 const DEV_NO_GOD = !app.isPackaged && (process.argv.includes('--no-god') || process.env.MD_NO_GOD === '1');
 if (DEV_NO_GOD) console.log('[dev] --no-god: the orchestrator will not be spawned');
 ipcMain.handle('dev:noGod', (): boolean => DEV_NO_GOD);
-ipcMain.handle('config:update', (_evt, patch: Partial<HarnessConfig>) => updateLocalConfig(patch));
-
 function updateLocalConfig(patch: Partial<HarnessConfig>): HarnessConfig {
-  // The cap on a context rule's message holds for this call too, not only for
-  // the trigger form's own (`triggers:setContext`).
-  if (patch && 'contextTrigger' in patch && contextMessageOverCap(patch.contextTrigger, readConfig().contextTrigger)) throw new Error(CONTEXT_MESSAGE_TOO_LONG);
-  // FIRST RUN: every hive-bound service is started by bootstrapHiveServices(),
-  // which runs once at app-ready and early-returns on `!hive.enabled()` — i.e.
-  // whenever harnessHome is still null, which is exactly the state a fresh
-  // install boots in. Onboarding then sets harnessHome through THIS handler and
-  // nothing re-bootstrapped, so the hook server, message router, telemetry
-  // collector and mission scheduler all stayed dead for the rest of the session.
-  //
-  // Symptom: agents spawn and run (the PTY is not hive-bound), but no hook ever
-  // reaches the app — no `hooks.sock` on disk, so no SessionStart, which means
-  // recordSession() is never called and "Restart & Continue" fails with "No
-  // recorded session ID"; the cards also sit on "ctx no status tick yet" and 0
-  // tool calls. Everything healed on the next app launch, which is what hid it.
-  //
-  // changeHome() has always handled this by relaunching; onboarding does not
-  // relaunch, so bootstrap here on the null → set transition. Gated on the
-  // transition so ordinary config writes never re-enter it.
-  const hiveWasEnabled = hive.enabled();
-  const wasOnboarded = readConfig().onboardingComplete;
-  // 0.5.2: the responder is an agent id or nothing. '' from the Settings
-  // select means "the orchestrator" and is stored as ABSENT, so a cleared
-  // field and an older config.json with no field read the same.
-  if ('responder' in patch) {
-    patch.responder = typeof patch.responder === 'string' && patch.responder.trim() ? patch.responder.trim() : undefined;
-  }
-  // 0.5.3: the webhook default is stored the same way.
-  if ('webhookResponder' in patch) {
-    patch.webhookResponder = typeof patch.webhookResponder === 'string' && patch.webhookResponder.trim() ? patch.webhookResponder.trim() : undefined;
-  }
-  // 0.5.5: the season is one of two words or absent, and absent is Halloween.
-  if ('seasonalTheme' in patch) {
-    patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
-  }
-  const next = writeConfig(patch);
-  // Live opt-in/out from Settings → Privacy (TELEMETRY.md).
-  if (typeof patch?.telemetryEnabled === 'boolean') analytics.setEnabled(patch.telemetryEnabled);
-  // Activation funnel (v0.4.6): onboarding just finished (false → true) — the top of
-  // the launch → first-agent funnel. `provider` is the engine chosen in the wizard.
-  // Fired here (main), not in the renderer, so it rides the same allowlist as the rest.
-  if (!wasOnboarded && next.onboardingComplete) {
-    analytics.track('onboarding_completed', { provider: next.godProvider ?? 'claude' });
-  }
-  // Keep the hive's mirror of the spawn gate current. The queue itself reads
-  // config per tick so it gates immediately; this is for the PROMPT, which is
-  // built per spawn, so flipping the toggle reaches god the next time he starts.
-  if (typeof patch?.orchestratorMaySpawn === 'boolean') hive.setOrchestratorMaySpawn(patch.orchestratorMaySpawn);
-  if (patch && 'ticketPrefix' in patch) hive.setTicketPrefix(patch.ticketPrefix);
-  if (!hiveWasEnabled && hive.enabled()) {
-    console.log('[hive] harnessHome configured — bootstrapping hive services');
-    try { bootstrapHiveServices(); } catch (e) { console.error('[hive] bootstrap after onboarding:', e); }
-  }
-  return next;
+  // One body with the web server: src/main/configUpdate.ts (moved verbatim).
+  return applyConfigUpdate(patch, {
+    hive,
+    analytics,
+    bootstrapOffice: () => bootstrapHiveServices(),
+    // Activation funnel (v0.4.6): onboarding just finished (false → true) — the top of
+    // the launch → first-agent funnel. Fired here (main), not in the renderer.
+    afterWrite: ({ wasOnboarded, next }) => {
+      if (!wasOnboarded && next.onboardingComplete) {
+        analytics.track('onboarding_completed', { provider: next.godProvider ?? 'claude' });
+      }
+    }
+  });
 }
-ipcMain.handle('config:setAgentMcp', (evt, agentId: unknown, mcpId: unknown, enabled: unknown) => {
-  return setAgentMcp(agentId, mcpId, enabled);
-});
 // 0.5.6: one skill turned off or back on for one agent (shared/agentSkills.ts).
-ipcMain.handle('config:setAgentSkillOff', (evt, agentId: unknown, skill: unknown, off: unknown) => {
-  return setAgentSkillOff(agentId, skill, off);
-});
 // One Codex agent's own memories into search. On is refused for an
 // agent that is not Codex. Off removes the copy now, not at the next mine pass; the pass after copies nothing.
-ipcMain.handle('config:setAgentCodexMemory', (_evt, agentId: unknown, on: unknown) => {
-  const root = hive.root();
-  const agent = typeof agentId === 'string' && root ? hive.registry().agents[agentId] : undefined;
-  if (on === true && agent?.provider !== 'codex') throw new Error('codex memory is for Codex agents only');
-  const out = setAgentCodexMemory(agentId, on);
-  if (on === false && agent && root) removeCodexMemory(join(root, 'agents', agentId as string));
-  return out;
-});
 /** The skill folders each agent was STARTED with turned off, by agent id, for
  *  this run of the app. A running agent keeps the settings it started with, so
  *  the capabilities sheet compares this with the config to say which agent
  *  still needs a restart (founder, 15 Oct 2026: the untick looked broken). */
 // Filled at each start by the spawn path (core/spawnAgent.ts, `startedWithSkillsOff`).
 const skillsOffAtLaunch = new Map<string, string[]>();
-ipcMain.handle('config:skillsOffAtLaunch', () => Object.fromEntries(skillsOffAtLaunch));
 // Sprite editor: create / update / delete a custom avatar. Validated and merged
 // in main against the config on disk, like the two handlers above.
-ipcMain.handle('config:saveAvatar', (_evt, input: unknown) => saveAvatar(input));
-ipcMain.handle('config:deleteAvatar', (_evt, id: unknown) => deleteAvatar(id));
-ipcMain.handle('config:ensureHome', (_evt, path: unknown) => {
-  if (typeof path !== 'string' || path.length === 0) return { ok: false, error: 'invalid path' };
-  return ensureHarnessHome(path);
-});
 
 // The new project step asks whether a chosen folder is empty
 // before it is used. Read only: nothing is created or written.
-ipcMain.handle('folder:state', (_evt, path: unknown) => folderState(path));
 
 // Change the harnessHome folder. Because every derived path (hive root, palace,
 // sock, agent dirs) resolves lazily through getHome(), the only real work is
 // optionally MOVING the existing hive + palace and relaunching so every service
 // re-binds against the new root. mode: 'move' copies the data (old kept as a
 // safety net), 'fresh' just re-points and bootstraps an empty home.
-ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
+async function changeLocalHome(payload: unknown) {
   const p = (payload ?? {}) as { newHome?: unknown; mode?: unknown };
   if (typeof p.newHome !== 'string' || !p.newHome) return { ok: false, error: 'invalid newHome' };
   const mode: 'move' | 'fresh' = p.mode === 'fresh' ? 'fresh' : 'move';
@@ -5424,7 +5279,7 @@ ipcMain.handle('config:changeHome', async (_evt, payload: unknown) => {
   app.relaunch();
   app.exit(0);
   return { ok: true as const }; // unreachable (process exits) — typed for the renderer
-});
+}
 
 
 
@@ -5519,7 +5374,58 @@ ipcMain.handle('missions:save', (_evt, missions: unknown) => {
 // workers:history moved to registerWorkersIpc.
 
 // config:setAgentTokenCap (had no handler before: Add Agent / Command Center caps failed) — src/main/ipc/config.ts.
-registerConfigIpc(ipcMain);
+registerConfigIpc(ipcMain, {
+  handlers: {
+    'config:get': () => readConfig(),
+    'config:update': (_evt, patch: Partial<HarnessConfig>) => updateLocalConfig(patch),
+    'config:setAgentMcp': (_evt, agentId: unknown, mcpId: unknown, enabled: unknown) => setAgentMcp(agentId, mcpId, enabled),
+    'config:setAgentSkillOff': (_evt, agentId: unknown, skill: unknown, off: unknown) => setAgentSkillOff(agentId, skill, off),
+    'config:setAgentCodexMemory': (_evt, agentId: unknown, on: unknown) => {
+      const root = hive.root();
+      const agent = typeof agentId === 'string' && root ? hive.registry().agents[agentId] : undefined;
+      if (on === true && agent?.provider !== 'codex') throw new Error('codex memory is for Codex agents only');
+      const out = setAgentCodexMemory(agentId, on);
+      if (on === false && agent && root) removeCodexMemory(join(root, 'agents', agentId as string));
+      return out;
+    },
+    'config:skillsOffAtLaunch': () => Object.fromEntries(skillsOffAtLaunch),
+    'config:saveAvatar': (_evt, input: unknown) => saveAvatar(input),
+    'config:deleteAvatar': (_evt, id: unknown) => deleteAvatar(id),
+    'config:ensureHome': (_evt, path: unknown) => {
+      if (typeof path !== 'string' || path.length === 0) return { ok: false, error: 'invalid path' };
+      return ensureHarnessHome(path);
+    },
+    'config:changeHome': (_evt, payload: unknown) => changeLocalHome(payload),
+    'folder:state': (_evt, path: unknown) => folderState(path),
+    'providerKey:set': (_evt, payload: unknown) => {
+      const p = (payload ?? {}) as { backend?: unknown; key?: unknown };
+      if (typeof p.backend !== 'string' || !(p.backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
+      if (typeof p.key !== 'string' || !p.key) return { ok: false, error: 'key required' };
+      return integrations.setSecret(providerKeyRef(p.backend), { kind: 'env' }, p.key);
+    },
+    'providerKey:has': (_evt, backend: unknown) =>
+      typeof backend === 'string' ? integrations.hasSecret(providerKeyRef(backend)) : false,
+    'providerKey:clear': (_evt, backend: unknown) => {
+      if (typeof backend !== 'string' || !(backend in BACKEND_KEY_ENV)) return { ok: false, error: 'unknown backend' };
+      try { integrations.deleteSecret(providerKeyRef(backend)); return { ok: true }; }
+      catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+    },
+    'customSecret:list': () => customSecretNames(integrations.listSecretRefs()),
+    'customSecret:set': (_evt, payload: unknown) => {
+      const p = (payload ?? {}) as { name?: unknown; value?: unknown };
+      if (typeof p.name !== 'string') return { ok: false, error: 'name required' };
+      const problem = secretNameProblem(p.name);
+      if (problem) return { ok: false, error: `${p.name || 'name'}: ${problem === 'reserved' ? 'the harness sets this one itself' : 'use only capitals, digits and underscores'}` };
+      if (typeof p.value !== 'string' || !p.value) return { ok: false, error: 'value required' };
+      return integrations.setSecret(customSecretRef(p.name), { kind: 'env' }, p.value);
+    },
+    'customSecret:remove': (_evt, name: unknown) => {
+      if (typeof name !== 'string' || secretNameProblem(name)) return { ok: false, error: 'unknown secret' };
+      try { integrations.deleteSecret(customSecretRef(name)); } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+      return { ok: true };
+    }
+  }
+});
 
 // fs:*, git:*, fs:revealPath, fs:trash and tools:status moved to registerFilesIpc (src/main/ipc/files.ts).
 registerFilesIpc(ipcMain, {

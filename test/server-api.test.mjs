@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import WebSocket from 'ws';
 
 const BASE = process.env.MD_API_URL || 'http://127.0.0.1:3001';
 const TOKEN = process.env.MD_API_TOKEN || '';
@@ -181,5 +182,56 @@ describe('Munder Difflin Web Server API', () => {
     const fails = await jsonFetch('/api/observability/failures');
     assert.equal(fails.status, 200);
     assert.ok(Array.isArray(fails.body));
+  });
+
+  it('WS RPC providerKey and customSecret operations are write-only and never leak values', async () => {
+    const wsUrl = `${BASE.replace(/^http/, 'ws')}/ws?token=${encodeURIComponent(TOKEN)}`;
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => {
+      ws.once('error', reject);
+      ws.on('message', (raw) => {
+        const msg = JSON.parse(raw.toString());
+        if (msg.channel === 'connected') resolve();
+      });
+    });
+
+    let seq = 1;
+    const rpc = (method, params) => new Promise((resolve, reject) => {
+      const id = `rpc-${seq++}`;
+      const onMsg = (raw) => {
+        const msg = JSON.parse(raw.toString());
+        if (msg.id !== id) return;
+        ws.off('message', onMsg);
+        if (msg.error) reject(new Error(msg.error));
+        else resolve(msg.result);
+      };
+      ws.on('message', onMsg);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+
+    try {
+      const setRes = await rpc('providerKey:set', [{ backend: 'anthropic', key: 'sk-ant-test-secret-12345' }]);
+      assert.equal(setRes.ok, true);
+
+      const hasRes = await rpc('providerKey:has', ['anthropic']);
+      assert.equal(hasRes, true);
+
+      const cfgRes = await rpc('config:get', []);
+      assert.equal(JSON.stringify(cfgRes).includes('sk-ant-test-secret-12345'), false);
+
+      const clearRes = await rpc('providerKey:clear', ['anthropic']);
+      assert.equal(clearRes.ok, true);
+      assert.equal(await rpc('providerKey:has', ['anthropic']), false);
+
+      const csSet = await rpc('customSecret:set', [{ name: 'TEST_API_TOKEN', value: 'secret-val-999' }]);
+      assert.equal(csSet.ok, true);
+      const csList = await rpc('customSecret:list', []);
+      assert.ok(csList.includes('TEST_API_TOKEN'));
+      assert.equal(JSON.stringify(csList).includes('secret-val-999'), false);
+      const csDel = await rpc('customSecret:remove', ['TEST_API_TOKEN']);
+      assert.equal(csDel.ok, true);
+    } finally {
+      ws.close();
+    }
   });
 });

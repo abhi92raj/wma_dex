@@ -36,12 +36,15 @@ import { BrokerGrants } from '../main/brokerAccess';
 import * as integrations from '../main/integrations';
 import { checkSignedIn, hasSignInCheck } from '../main/cliReadiness';
 import { chooseHookTransport, httpHookAllowlistReason, claudeVersionOnce, type HookTransport } from '../main/hookTransport';
-import { readConfig, ensureClaudePermissionsAccepted, modelForRole } from '../main/config';
+import { readConfig, ensureClaudePermissionsAccepted, modelForRole, allowCodexLayerFolders, withdrawCodexLayerFolder } from '../main/config';
+import { buildLoginScript, buildManualSetupScript } from '../main/cliInstall';
 import type { SpawnFailReason } from '../main/analytics';
-import { codexLayers, setsProjectRootMarkers, codexFoldersNeedingOk } from '../main/codexLayers';
+import { codexLayers, setsProjectRootMarkers, codexFoldersNeedingOk, codexLayerLoads, codexFolderListing } from '../main/codexLayers';
 import type { AgentProvider } from '../shared/agentProvider';
 import type { CliMissingState } from '../shared/cliMissing';
 import type { CliSetupState } from '../shared/cliSetup';
+import { providerLoginArgs, setupCanGoManual, setupCanStart, setupCanStartAnyway } from '../shared/cliSetup';
+import { loginLinkToOpen } from '../shared/cliLogin';
 
 type Owner = PtyOwner;
 
@@ -65,6 +68,23 @@ export interface ServerAgentSpawner {
   /** Start the loopback integration broker (agents get MD_BROKER_URL/TOKEN). */
   startBroker: () => Promise<void>;
   stop: () => void;
+  codex: {
+    allowHeld: (id: string) => Promise<SpawnResult> | { ok: false; error: string };
+    held: (id: string) => unknown | null;
+    waiting: () => Array<{ folder: string; loads: unknown[] }>;
+    allowWaiting: (folder: string) => { ok: boolean; error?: string };
+    allowed: () => string[];
+    withdraw: (folder: string) => string[];
+  };
+  cli: {
+    install: (id: string) => Promise<unknown>;
+    missingState: (id: string) => CliMissingState | null;
+    setupState: (id: string) => CliSetupState | null;
+    start: (id: string, mode?: unknown) => Promise<unknown> | { ok: false; error: string };
+    login: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    manual: (id: string) => Promise<{ ok: boolean; error?: string }>;
+    loginAction: (payload: unknown) => Promise<{ ok: boolean; error?: string; openUrl?: string }>;
+  };
 }
 
 /** Same rule as the desktop app (index.ts spawnFailReason). */
@@ -146,6 +166,19 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
     return entry;
   }
 
+  async function startAfterSetup(id: string): Promise<unknown> {
+    const setup = endCliSetup(id);
+    if (!setup) return { ok: false, error: 'nothing-to-start' };
+    loginWatcher.forget(id);
+    ptyManager.kill(id);
+    if (setup.state.login === 'running') send(setup.owner, `pty:login:${id}`, { done: { outcome: 'failure', line: '' } });
+    sendCliSetup(id, setup.owner, null);
+    send(setup.owner, `pty:relaunch:${id}`, undefined);
+    const { installNow: _install, guidedSetup: _guided, loginScript: _login, manualSetup: _manual, ...opts } = setup.opts;
+    if (setup.state.phase === 'manual') ptyManager.forgetLookups();
+    return spawnCore({ ...opts, noAutoInstall: setup.state.phase === 'manual' ? false : true }, setup.owner);
+  }
+
   // ── integration broker (records + secrets only on the server, for now) ─────
   const broker = new IntegrationBroker({
     getRecord: integrations.getRecord,
@@ -170,7 +203,7 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
   }
 
   // ── Codex project-folder hold: refuse, never load silently ─────────────────
-  function codexFoldersNeedingApproval(opts: AgentSpawnOptions): string[] {
+  function codexFoldersNeedingApproval(opts: AgentSpawnOptions): Array<{ folder: string; loads: unknown[] }> {
     const root = hive.root();
     let userConfig: string | null = null;
     try { userConfig = readFileSync(join(homedir(), '.codex', 'config.toml'), 'utf8'); } catch { /* none */ }
@@ -178,12 +211,25 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
       exclude: root && opts.hive ? [join(root, 'agents', opts.hive.id, '.codex')] : [],
       walkToTop: setsProjectRootMarkers(userConfig)
     });
-    const saved = readConfig().codexLayerOptIns;
-    const allowed = (Array.isArray(saved) ? saved : []).filter((f): f is string => typeof f === 'string');
-    return codexFoldersNeedingOk(layers.map((l) => l.key), allowed);
+    // Same list as the desktop app's codexAllowedFolders(): saved opt-ins AND this run's OKs
+    // (a config that can't be written keeps the OK until a restart).
+    const waiting = codexFoldersNeedingOk(layers.map((l) => l.key), allowedCodex());
+    // Logged at every probe that finds folders, like the desktop app's probeCodexFolders.
+    if (waiting.length) hive.appendLog({ kind: 'codex-folders-held', agent: opts.hive?.id ?? null, folders: waiting });
+    return waiting.map((folder) => {
+      const layer = layers.find((candidate) => candidate.key === folder);
+      return { folder, loads: layer ? codexLayerLoads(layer) : [{ folder, ...codexFolderListing(folder) }] };
+    });
   }
-  const refuseCodex = (opts: AgentSpawnOptions, folders: string[]) => {
-    hive.appendLog({ kind: 'codex-folders-held', agent: opts.hive?.id ?? null, folders });
+  const pendingCodex = new Map<string, { opts: AgentSpawnOptions; owner: Owner | null; folders: string[]; state: { folders: unknown[] } }>();
+  const waitingCodex = new Map<string, { folder: string; loads: unknown[] }>();
+  const allowedCodexThisRun = new Set<string>();
+  const allowedCodex = (): string[] => {
+    const saved = readConfig().codexLayerOptIns;
+    const values = Array.isArray(saved) ? saved.filter((f): f is string => typeof f === 'string') : [];
+    return [...values, ...[...allowedCodexThisRun].filter((f) => !values.includes(f))];
+  };
+  const refuseCodex = (_opts: AgentSpawnOptions, folders: string[]) => {
     return {
       ok: false as const,
       error: `Codex would load this project's own settings (hooks, MCP servers or command rules) from ${folders.join(', ')}. `
@@ -238,15 +284,36 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
     modelForRole,
     integrations,
     codexHold: {
-      hold: (opts) => {
+      hold: (opts, held, owner, card) => {
         const folders = codexFoldersNeedingApproval(opts);
-        return folders.length ? refuseCodex(opts, folders) : null;
+        // Nothing to hold: drop any earlier hold for this pty (desktop: endCodexHold).
+        if (!folders.length) { pendingCodex.delete(opts.id); return null; }
+        const names = folders.map((f) => f.folder);
+        for (const item of folders) waitingCodex.set(item.folder, item);
+        if (card) {
+          const state = { folders: folders.flatMap((f) => f.loads) };
+          pendingCodex.set(opts.id, { opts: held, owner: owner ?? ptyOwners.get(opts.id) ?? null, folders: names, state });
+          send(owner ?? ptyOwners.get(opts.id), `pty:codex-folders:${opts.id}`, state);
+          const which = names.length === 1 ? 'this folder' : 'these folders';
+          return { ok: false as const, error: `Codex would load this project's own settings (hooks, MCP servers or command rules) from ${names.join(', ')}. Allow ${which} to start the agent.`, codexFolders: names };
+        }
+        return refuseCodex(opts, names);
       },
       probe: (opts) => {
-        const folders = codexFoldersNeedingApproval(opts);
+        const folders = codexFoldersNeedingApproval(opts).map((f) => f.folder);
         return folders.length ? folders : null;
       },
-      commit: (_id, probe, held) => refuseCodex(held, probe as string[])
+      commit: (id, probe, held, owner, card) => {
+        const folders = probe as string[];
+        const details = codexFoldersNeedingApproval(held);
+        for (const item of details) waitingCodex.set(item.folder, item);
+        if (!card) return refuseCodex(held, folders);
+        const state = { folders: details.flatMap((f) => f.loads) };
+        pendingCodex.set(id, { opts: held, owner: owner ?? ptyOwners.get(id) ?? null, folders, state });
+        send(owner ?? ptyOwners.get(id), `pty:codex-folders:${id}`, state);
+        const which = folders.length === 1 ? 'this folder' : 'these folders';
+        return { ok: false as const, error: `Codex would load this project's own settings (hooks, MCP servers or command rules) from ${folders.join(', ')}. Allow ${which} to start the agent.`, codexFolders: folders };
+      }
     }
   });
 
@@ -258,6 +325,7 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
       endCliSetup(ptyId);
       agentRuns.delete(ptyId);
       pendingCliMissing.delete(ptyId);
+      pendingCodex.delete(ptyId);
       loginWatcher.forget?.(ptyId);
       const agentId = ptyToAgent.get(ptyId);
       if (agentId) brokerGrants.release(agentId);
@@ -276,6 +344,135 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
     stop: () => {
       try { broker.stop(); } catch { /* best-effort */ }
       for (const e of pendingCliSetup.values()) if (e.poll) clearInterval(e.poll);
+    },
+    cli: {
+      missingState: (id) => pendingCliMissing.get(id)?.state ?? null,
+      setupState: (id) => pendingCliSetup.get(id)?.state ?? null,
+      install: async (id) => {
+        const missing = pendingCliMissing.get(id);
+        if (!missing) return { ok: false, error: 'nothing-to-install' };
+        const bin = missing.opts.command.trim().split(/\s+/)[0] || missing.opts.command;
+        await launchEnvReady();
+        if (ptyManager.isCommandAvailable(bin)) {
+          pendingCliMissing.delete(id);
+          send(missing.owner, `pty:relaunch:${id}`, undefined);
+          return spawnCore({ ...missing.opts, noAutoInstall: true }, missing.owner);
+        }
+        if (missing.state.rung === 'manual') {
+          sendCliMissing(id, missing.owner, missing.state);
+          return { ok: true, cwd: missing.opts.cwd, cliMissing: missing.state };
+        }
+        return spawnCore({ ...missing.opts, installNow: true, guidedSetup: true }, missing.owner);
+      },
+      start: async (id, mode) => {
+        const setup = pendingCliSetup.get(id);
+        if (!setup) return { ok: false, error: 'nothing-to-start' };
+        if (setup.state.phase === 'installing') return { ok: false, error: 'still-installing' };
+        const anyway = mode === 'anyway';
+        if (!setupCanStart(setup.state) && !(anyway && setupCanStartAnyway(setup.state))) return { ok: false, error: 'not-signed-in' };
+        return startAfterSetup(id);
+      },
+      login: async (id) => {
+        const entry = pendingCliSetup.get(id);
+        if (!entry || entry.state.phase !== 'signin' || entry.state.login === 'running' || !entry.state.loginCommand) return { ok: false, error: 'nothing-to-run' };
+        const bin = entry.opts.command.trim().split(/\s+/)[0] || entry.opts.command;
+        const binPath = ptyManager.commandPath(bin) ?? bin;
+        const args = providerLoginArgs(entry.state.provider);
+        if (!args) return { ok: false, error: 'nothing-to-run' };
+        entry.state = { ...entry.state, login: 'running' };
+        sendCliSetup(id, entry.owner, entry.state);
+        const result = await spawnCore({ ...entry.opts, noAutoInstall: true, isolate: false, resume: false,
+          loginScript: buildLoginScript(binPath, args, entry.state.label, process.platform) }, entry.owner);
+        if (result.signedIn) {
+          await startAfterSetup(id);
+          return { ok: true };
+        }
+        if (!result.ok && pendingCliSetup.get(id) === entry) {
+          entry.state = { ...entry.state, login: 'failed' };
+          sendCliSetup(id, entry.owner, entry.state);
+        }
+        return { ok: result.ok, ...(result.ok ? {} : { error: result.error }) };
+      },
+      manual: async (id) => {
+        const setup = pendingCliSetup.get(id);
+        const missing = pendingCliMissing.get(id);
+        let opts: AgentSpawnOptions;
+        let owner: Owner | null;
+        let state: CliSetupState;
+        if (setup && setupCanGoManual(setup.state)) {
+          const bin = setup.opts.command.trim().split(/\s+/)[0] || setup.opts.command;
+          const binPath = ptyManager.commandPath(bin) ?? bin;
+          const binName = bin.split('/').pop() || bin;
+          endCliSetup(id);
+          ({ opts, owner } = setup);
+          state = { phase: 'manual', provider: setup.state.provider, label: setup.state.label, loginCommand: null,
+            manual: { reason: 'signin', command: binName } };
+          opts = { ...opts, loginScript: buildManualSetupScript({ reason: 'signin', label: state.label, binName, shown: binName, exec: binPath }, process.platform) };
+        } else if (missing && !setup && missing.state.provider !== 'custom' && (missing.state.command ?? missing.state.manualCommand)) {
+          const command = (missing.state.command ?? missing.state.manualCommand)!;
+          pendingCliMissing.delete(id);
+          ({ opts, owner } = missing);
+          state = { phase: 'manual', provider: missing.state.provider, label: missing.state.label, loginCommand: null,
+            manual: { reason: 'install', command } };
+          opts = { ...opts, loginScript: buildManualSetupScript({ reason: 'install', label: state.label, binName: missing.state.bin, shown: command, exec: command }, process.platform) };
+        } else return { ok: false, error: 'nothing-to-set-up' };
+        loginWatcher.forget(id);
+        ptyManager.kill(id);
+        pendingInstallRelaunch.delete(id);
+        if (setup?.state.login === 'running') send(owner, `pty:login:${id}`, { done: { outcome: 'failure', line: '' } });
+        send(owner, `pty:relaunch:${id}`, undefined);
+        pendingCliSetup.set(id, { opts: { ...opts, manualSetup: true }, owner, state });
+        sendCliSetup(id, owner, state);
+        const result = await spawnCore({ ...opts, noAutoInstall: true }, owner);
+        return { ok: result.ok, ...(result.ok ? {} : { error: result.error }) };
+      },
+      loginAction: async (payload) => {
+        const p = (payload ?? {}) as { id?: unknown; action?: unknown; text?: unknown };
+        if (typeof p.id !== 'string') return { ok: false, error: 'invalid id' };
+        const prompt = loginWatcher.current(p.id);
+        if (p.action === 'dismiss') { loginWatcher.dismiss(p.id); return { ok: true }; }
+        if (!prompt) return { ok: false, error: 'no-prompt' };
+        if (p.action === 'open-link') {
+          const url = loginLinkToOpen(prompt.provider, prompt.url, { local: true });
+          if (!prompt.trusted || prompt.recipe !== 'provider' || !url) return { ok: false, error: 'link-not-vouched' };
+          return { ok: true, openUrl: url };
+        }
+        if (p.action === 'paste') {
+          if (typeof p.text !== 'string' || !p.text.trim()) return { ok: false, error: 'text required' };
+          const code = p.text.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+          return ptyManager.write(p.id, code + '\r');
+        }
+        return { ok: false, error: 'unknown action' };
+      }
+    },
+    codex: {
+      allowHeld: async (id) => {
+        const held = pendingCodex.get(id);
+        if (!held) return { ok: false, error: 'nothing-to-start' };
+        pendingCodex.delete(id);
+        for (const folder of held.folders) { allowedCodexThisRun.add(folder); waitingCodex.delete(folder); }
+        allowCodexLayerFolders(held.folders);
+        hive.appendLog({ kind: 'codex-folders-allowed', agent: held.opts.hive?.id ?? null, folders: held.folders });
+        return spawnCore(held.opts, held.owner);
+      },
+      held: (id) => pendingCodex.get(id)?.state ?? null,
+      waiting: () => [...waitingCodex.values()],
+      allowWaiting: (folder) => {
+        if (!waitingCodex.has(folder)) return { ok: false, error: 'not-waiting' };
+        waitingCodex.delete(folder);
+        allowedCodexThisRun.add(folder);
+        allowCodexLayerFolders([folder]);
+        hive.appendLog({ kind: 'codex-folders-allowed', agent: null, folders: [folder], via: 'settings' });
+        return { ok: true };
+      },
+      allowed: allowedCodex,
+      withdraw: (folder) => {
+        const before = allowedCodex();
+        allowedCodexThisRun.delete(folder);
+        withdrawCodexLayerFolder(folder);
+        if (before.includes(folder)) hive.appendLog({ kind: 'codex-folder-withdrawn', folder });
+        return allowedCodex();
+      }
     }
   };
 }

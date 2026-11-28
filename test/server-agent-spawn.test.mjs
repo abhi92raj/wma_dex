@@ -114,6 +114,10 @@ describe('Agent spawn path over WS RPC (step 4.4.1 server wiring)', () => {
     assert.equal(res.ok, true, 'the agent exists; its terminal shows what is missing');
     const card = res.cliMissing ?? (await cardEvent)?.[0];
     assert.ok(card, `expected a missing-CLI card for ${pick}, got ${JSON.stringify(res)}`);
+    assert.deepEqual(await rpc('pty:cliMissingState', id), card, 'the browser can recover the missing-CLI card after reconnect');
+    assert.equal(await rpc('pty:cliSetupState', id), null, 'no sign-in setup is active before Install');
+    assert.ok(Array.isArray(await rpc('codex:waitingFolders')), 'Codex Settings approvals answer through RPC');
+    assert.ok(Array.isArray(await rpc('codex:allowedFolders')), 'allowed Codex folders answer through RPC');
     const listed = await rpc('pty:list');
     assert.ok(!listed.some((p) => p.id === id), 'no process is started for a missing CLI');
     try { await rpc('pty:kill', id); } catch { /* may not exist */ }
