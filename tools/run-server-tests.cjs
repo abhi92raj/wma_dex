@@ -71,6 +71,8 @@ async function main() {
 
     const testFiles = fs.readdirSync(path.resolve(__dirname, '..', 'test'))
       .filter((f) => /^server-.*\.test\.mjs$/.test(f))
+      // MD_TEST_FILTER=hive runs only the files whose name contains "hive".
+      .filter((f) => !process.env.MD_TEST_FILTER || f.includes(process.env.MD_TEST_FILTER))
       .map((f) => path.join('test', f));
 
     const res = spawnSync(process.execPath, ['--test', ...testFiles], {
@@ -79,6 +81,11 @@ async function main() {
       stdio: 'inherit'
     });
     exitCode = res.status ?? 1;
+    if (exitCode !== 0 || process.env.MD_SHOW_SERVER_LOG === '1') {
+      // spawnSync blocked this event loop, so the server's output is still in the pipe.
+      await new Promise((r) => setTimeout(r, 500));
+      console.error('[run-server-tests] Server log:\n' + logs);
+    }
   } catch (err) {
     console.error('[run-server-tests] Error:', err);
     console.error('[run-server-tests] Server logs:\n' + logs);

@@ -90,8 +90,11 @@ In `src/server/index.ts`:
    `// control registry (TODO: wire later)` comment, ~line 124).
 2. After hook server + telemetry are up: if `config.harnessHome` is set, call `startOffice(...)`.
 3. If not set: start it when `POST /api/config/harness-home` succeeds (in `routes.ts`). Guard so it
-   can only start once; a second call while running is a no-op with a log line. Changing the hive
-   while running: stop the old office, then start the new one.
+   can only start once; a second call while running is a no-op with a log line. **Changing the hive
+   while running is refused** (HTTP 409 on `PATCH /api/config`, `{ ok: false }` on harness-home) —
+   the desktop app never switches hives in place either (it relaunches). Decision D10.
+   Take the floor lock (`src/main/floorLock.ts`, pure Node) in `beforeGate`, with the server's data
+   dir as identity; release it on shutdown.
 4. `shutdown()`: `await office?.stop()` before `ptyManager.killAll()`.
 
 ## 3.5 Test
@@ -101,8 +104,11 @@ Create `test/server-hive.test.mjs` (it runs under `npm run test:server`):
 2. Find two agent ids from `GET /api/hive/registry` (or create them the way existing
    `test/hive-*.test.cjs` fixtures do — copy their message/agent shapes, don't invent new ones).
 3. Write a message JSON into agent A's `outbox/`.
-4. Within 10 s: the message appears in agent B's `inbox/`, and `git -C <hive> log --oneline` has a
-   new commit.
+4. Within 10 s: the message appears in agent B's `inbox/` **exactly once**. Match by subject + sender:
+   the router gives every routed message a new harness id (#566). Create `outbox/.sent/` like a real
+   agent folder, or the router can't archive the draft and re-sends it every pass.
+   Don't expect a "routed" git commit within seconds: `HiveCommitQueue` batches commits over a
+   5-minute window (`HIVE_COMMIT_WINDOW_MS`).
 5. `POST /api/config/harness-home` again with the same folder → no second office (check a log line
    or a status endpoint you add, e.g. `GET /api/office/status` → `{ running: true, root }`).
 

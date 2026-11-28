@@ -77,8 +77,8 @@ docs/build/
 | 0–2 | Baseline, security, terminals | — | Done | — |
 | A | Move the repo out of OneDrive | `01-setup-and-gates.md` §3 | **You** | Close VS Code first |
 | B | Hand-check steps 0–2 | `02-verify-steps-0-2.md` | Not done | A browser |
-| 3 | Agent engine on the server | `step-3-office-engine.md` | Next | B done |
-| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | — | Step 3 |
+| 3 | Agent engine on the server | `step-3-office-engine.md` | Done (reported) | — |
+| 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Next (after B) | Step 3 |
 | 5 | Browser replacements | `step-5-browser-replacements.md` | — | Step 4 |
 | 6 | Orchestration + observability | `step-6-orchestration-observability.md` | — | Step 4 (6.1 can start after step 3) |
 | 7 | Packaging + docs | `step-7-packaging.md` | — | Steps 4–6 |

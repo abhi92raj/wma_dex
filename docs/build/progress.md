@@ -12,7 +12,7 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 0 | Baseline and tooling | Done (verified) | All gates green 2026-11-28 | Git repo + baseline commit; Electron installed; typechecks green; `test:baseline` added. |
 | 1 | Security | Done (reported) | `test:server` security 5/5 | Re-verify with QA checklist §1 by hand. |
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
-| 3 | Office engine on server | Ready to start | — | D5 answered (separate data). Read B-ENV-4 before touching native modules. |
+| 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
 | 4 | Shared IPC contract | Not started | — | |
 | 5 | Browser replacements | Not started | — | |
 | 6 | Orchestration / observability fixes | Not started | — | D6: enforce approvals/retries (do 6.2). Ask about a `failed` status at 6.1. |
@@ -111,6 +111,8 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 | D7 | 2026-11-28 | Unit-test gate is "no new failures vs `test/baseline-failures.txt`" | 97 upstream/env failures make `test:focused` permanently red | Agent |
 | D8 | 2026-11-28 | `tsx` and `concurrently` declared as devDependencies | Server dev/test scripts need them; were installed unsaved and got pruned | Agent |
 | D9 | 2026-11-28 | Don't launch Electron dev against the default profile | User has the desktop app (0.5.10) installed; dev run could touch the real office and start agents | Agent |
+| D10 | 2026-11-28 | The server refuses a hive change while an office runs (409 / `ok:false`, "stop the server, then choose") instead of hot-swapping | Desktop app never switches in place (it relaunches); a live router must not start working on another folder | Agent |
+| D11 | 2026-11-28 | The server takes the same `<hive>/.floor-lock` as the desktop app (identity = server data dir); refuses a held hive, starts unguarded on an I/O error (same rule as desktop) | One floor per hive, or the two apps steal each other's agents | Agent |
 
 ---
 
@@ -120,6 +122,7 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 |---|---|---|
 | 2026-11-28 | §3 Minor, C3, env gaps | Stale items struck through / moved here. |
 | 2026-11-28 | §5 gate | Gate now uses `typecheck:server`, `test:baseline`, and `npm run build`. |
+| 2026-11-28 | step-3 §3.4, §3.5 | Hive change while running is refused (D10), floor lock added (D11). Test: routed messages get a new harness id (match by subject); `outbox/.sent` must exist; hive commits are batched over 5 min, so no "routed commit within 10 s". |
 
 ---
 
@@ -135,6 +138,24 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-28 — step 3 session (continued from another agent's uncommitted work)
+Done:        `src/main/office/startOffice.ts` (shared boot sequence; added hooks afterRouter,
+             beforeHooks, refreshMemory, afterMemory so Electron keeps its exact order and log lines).
+             Electron: `bootstrapHiveServices()` in `src/main/index.ts` now calls `startOffice`; every
+             Electron-only part moved verbatim into a hook; unused imports removed.
+             Server: real `ControlRegistry` passed to `HookServer`; office starts at boot or after
+             onboarding; floor lock (D11); hive change refused while running (D10);
+             `GET /api/office/status`; harness-home response includes `office`; lock released on shutdown.
+             `test/server-hive.test.mjs`: lock refusal, routing exactly once, refused hive change.
+             `tools/run-server-tests.cjs`: `MD_TEST_FILTER`, prints server log on failure.
+Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new) | test:server ✓ 20/20 |
+             build ✓ | build:web ✓.
+Not verified:Electron launch (D9/B-ENV-4) — Electron change reviewed by diff only; it is a mechanical
+             move with order preserved. Manual browser check 3.6 (needs an engine CLI signed in).
+Next:        02-verify-steps-0-2.md (browser check), then step 4.1.
+Watch out:   The registry/agent folders in the test are hand-made; when step 4 moves the hire
+             handlers, switch the test to creating agents through the real API.
 
 ### 2026-11-28 — environment fix session — step 0 completion
 Done:        Installed Git; `git init` + baseline commit; `.gitignore` adds `.tools/node_modules/`.

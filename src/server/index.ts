@@ -18,7 +18,7 @@
 
 // FIRST: register paths and secrets before any other module loads.
 // This mirrors what electronPaths.ts does for Electron.
-import { ensureSecretsReady, loadOrCreateApiToken } from './serverPaths';
+import { ensureSecretsReady, loadOrCreateApiToken, userData } from './serverPaths';
 import { isLoopbackHost } from './security';
 
 import { HttpApi } from './httpApi';
@@ -35,6 +35,11 @@ import { KnowledgeManager } from '../main/knowledge';
 import { PersistStore } from '../main/db';
 import { type HookSink } from '../main/hookSink';
 import { CircuitBreaker } from '../main/breaker';
+import { ControlRegistry } from '../main/control';
+import { MemoryReflector } from '../main/reflect';
+import { HandoffJob } from '../main/handoffJob';
+import { startOffice, type OfficeHandle } from '../main/office/startOffice';
+import { acquireFloorLock, releaseFloorLock, describeFloorLock, type FloorIdentity } from '../main/floorLock';
 import { TelemetryCollector } from '../main/telemetry';
 import { ObservabilityStore } from './observability';
 import { ScrollbackBuffer } from './scrollback';
@@ -111,8 +116,9 @@ async function main(): Promise<void> {
     console.log('[boot] Hive root not set — run onboarding or set harnessHome in config');
   }
 
-  // ─── 8. Hook server ──────────────────────────────────────────────────
+  // ─── 8. Hook server & ControlRegistry ────────────────────────────────
   const hookSink: HookSink = ws.hookSink();
+  const control = new ControlRegistry();
   const breaker = new CircuitBreaker(() => {
     const c = readConfig();
     return { ...(c.circuitBreaker ?? {}), costCapUsd: c.costCapUsd, agentTokenCaps: c.agentTokenCaps };
@@ -121,12 +127,10 @@ async function main(): Promise<void> {
     hive,
     () => hookSink,
     () => readConfig(),
-    undefined, // control registry (TODO: wire later)
+    control,
     breaker
   );
-  hookServer.start();
-  await hookServer.startHttp();
-  console.log('[boot] Hook server started (socket + HTTP)');
+  console.log('[boot] Hook server & ControlRegistry ready');
 
   // ─── 9. Memory manager ───────────────────────────────────────────────
   const memory = new MemoryManager(
@@ -182,12 +186,106 @@ async function main(): Promise<void> {
   const telStart = await telemetry.start();
   if (telStart.ok) {
     console.log(`[boot] Telemetry OTLP collector listening at ${telStart.endpoint}`);
+    if (telStart.endpoint) hive.setOtelEndpoint(telStart.endpoint);
   } else {
     console.warn(`[boot] Telemetry collector failed to start: ${telStart.error}`);
   }
 
+  // ─── 10c. Office Engine (Step 3) ──────────────────────────────────────
+  const reflector = new MemoryReflector(
+    () => readConfig().harnessHome ?? null,
+    () => {
+      const c = readConfig();
+      return {
+        enabled: c.reflectEnabled !== false,
+        intervalMs: c.reflectIntervalMs ?? 1_800_000,
+        byteTriggerPct: c.reflectByteTriggerPct ?? 50,
+        sectionTrigger: c.reflectSectionTrigger ?? 50,
+        recentKeep: c.reflectRecentKeep ?? 12,
+        minBytes: c.reflectMinBytes ?? 16_384
+      };
+    },
+    (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+  );
+  const handoffJob = new HandoffJob(
+    () => readConfig().harnessHome ?? null,
+    (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
+  );
+
+  // One floor per hive (src/main/floorLock.ts): the web server takes the same
+  // `<hive>/.floor-lock` as the desktop app, with ITS data dir as identity, so a
+  // hive the desktop app (or another web server) holds is never run twice.
+  const floorMe: FloorIdentity = { pid: process.pid, userData, version: host.version };
+  let office: OfficeHandle | null = null;
+  let officeHome: string | null = null;
+  let officeHiveRoot: string | null = null;
+  let officeRefusal: string | null = null;
+
+  const ensureOfficeStarted = (): boolean => {
+    if (office?.started) return true;
+    if (!hive.enabled()) return false;
+    const hiveRoot = hive.root();
+    officeRefusal = null;
+    office = startOffice(host, {
+      beforeGate: () => {
+        if (!hiveRoot) return true;
+        const r = acquireFloorLock(hiveRoot, floorMe);
+        if (r.ok) {
+          if (r.cleared) console.log(`[floor] cleared a stale floor lock on ${hiveRoot} (${describeFloorLock(r.cleared)})`);
+          console.log(`[floor] lock taken on ${hiveRoot} (pid ${process.pid})`);
+          return true;
+        }
+        if (r.error === 'io') {
+          // Same rule as the desktop app: a read-only folder doesn't stop the start.
+          console.warn(`[floor] could not write the floor lock on ${hiveRoot}: ${r.detail}; starting unguarded`);
+          return true;
+        }
+        officeRefusal = `This hive is open in another Munder Difflin window or server (${describeFloorLock(r.lock)}). Close it, or choose a different folder.`;
+        console.error(`[floor] REFUSED: ${hiveRoot} is open elsewhere (${describeFloorLock(r.lock)})`);
+        return false;
+      },
+      hive,
+      ptyManager,
+      control,
+      breaker,
+      telemetry,
+      hookServer,
+      memory,
+      knowledge,
+      db,
+      reflector,
+      handoffJob
+    });
+    if (office.started) {
+      officeHome = readConfig().harnessHome ?? null;
+      officeHiveRoot = hiveRoot;
+      console.log('[boot] Office engine started (router, hygiene, retention, hooks)');
+    } else {
+      office = null;
+    }
+    return office?.started ?? false;
+  };
+
+  const officeStatus = () => ({
+    running: !!office?.started,
+    home: officeHome,
+    refused: officeRefusal
+  });
+
+  if (config.harnessHome) {
+    ensureOfficeStarted();
+  } else {
+    // Still start hook listeners so /api/health & hook registration work before onboarding
+    hookServer.start();
+    await hookServer.startHttp();
+  }
+
   // ─── 11. Register API routes ──────────────────────────────────────────
-  const deps: RouteDeps = { api, ws, ptyManager, ptyOwner, scrollback, hive, hookServer, memory, knowledge, db, telemetry, observability };
+  const deps: RouteDeps = {
+    api, ws, ptyManager, ptyOwner, scrollback, hive, hookServer, memory, knowledge, db, telemetry, observability,
+    onHarnessHomeReady: () => { ensureOfficeStarted(); },
+    officeStatus
+  };
   registerAllRoutes(deps);
   console.log('[boot] API routes registered');
 
@@ -212,6 +310,8 @@ async function main(): Promise<void> {
   // ─── Graceful shutdown ────────────────────────────────────────────────
   const shutdown = async () => {
     console.log('\n[shutdown] Stopping...');
+    office?.stop();
+    if (officeHiveRoot) releaseFloorLock(officeHiveRoot, floorMe);
     hookServer.stop();
     hookServer.stopHttp();
     telemetry.stop();

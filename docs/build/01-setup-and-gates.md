@@ -81,6 +81,10 @@ npm run build                # 5. Electron production build compiles
 
 Plus `npm run build:web` from step 5 onward.
 
+Server-test options (PowerShell: `$env:NAME='value'` before the command):
+- `MD_TEST_FILTER=hive` — run only `test/server-*hive*.test.mjs`.
+- `MD_SHOW_SERVER_LOG=1` — print the server's log even when tests pass (it's always printed on failure).
+
 | Gate | Pass looks like |
 |---|---|
 | typecheck / typecheck:server | exit code 0, no `error TS` lines |

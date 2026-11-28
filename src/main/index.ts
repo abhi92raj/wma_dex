@@ -50,6 +50,7 @@ import { removeTreeFully } from './removeTree';
 import { PtySubmitter, TerminalProbes, nextNudgeAction, type NudgeState, type SubmitSource } from './ptySubmit';
 import { initialWindowVisibility, nextWindowVisibility, windowHidden, type WindowVisibility, type WindowVisibilityEvent } from './windowVisibility';
 import { acquireFloorAtBoot, openFloorPicker, registerFloorIpc, setFloorSpawner, type FloorGateDeps } from './floorGate';
+import { startOffice } from './office/startOffice';
 import { parseFloorArgs, floorDataDirFor, floorSpawnPlan, floorSpawnEnv, seedFloorConfig } from './floorArgs';
 import { setSharedDataDir, sharedDataDir, isFloorProcess } from './sharedData';
 import { claimFloorNumber, releaseFloorNumber, liveOfficeCount, officeLabel, windowTitle } from './floorNumber';
@@ -79,9 +80,8 @@ import { SLACK_BOT_SCOPES, SLACK_LINE_OFF_REASON, SLACK_MODES, SLACK_PROACTIVE_O
 import { selectBroadcastTargets } from '../shared/broadcast';
 import { memoryContextBlock, writeMemoryIndex } from './memoryIndex';
 import { appendWorkerHistory, listWorkerHistory, setWorkerHistoryWorktree } from './workerHistory';
-import { startTaskHygiene, stopTaskHygiene } from './taskHygiene';
-import { startRetention } from './retention';
-import { registryKeep, startCodexSessionPrune, stopCodexSessionPrune } from './codexSessionPrune';
+import { stopTaskHygiene } from './taskHygiene';
+import { registryKeep, stopCodexSessionPrune } from './codexSessionPrune';
 import type { WorkerResult } from '../shared/workerHistory';
 import {
   WebhookServer, WEBHOOK_REPLAY_WINDOW_MS,
@@ -7778,166 +7778,124 @@ setFloorSpawner(({ harnessHome }) => {
 });
 
 function bootstrapHiveServices(): void {
-  if (!hive.enabled()) return;
-  // 0.5.3, B23: one floor per hive. A hive another live floor holds is refused
-  // here with a dialog, and the process relaunches on another folder or quits;
-  // nothing below may start against it (the hook server would steal that
-  // floor's agents, see floorLock.ts).
-  if (!acquireFloorAtBoot(floorGateDeps())) return;
-  hive.ensureHive();
-  // PROTOCOL.md and COMMANDS.md are refreshed here, once per start (#474);
-  // ensureHive on its own only creates them when missing.
-  hive.refreshGeneratedDocs();
-  // Windows hook wrappers whose launcher or script is gone (plan F, gate of #190).
-  hive.sweepHookWrappers();
-  // Tell the hive what it is running inside, BEFORE anything spawns: the prompt
-  // builder reads this, so an agent spawned earlier would never learn it.
-  hive.setRuntimeInfo({ version: app.getVersion(), packaged: app.isPackaged, appPath: app.getAppPath() });
-  // Hook shims named by the user's GLOBAL CLI configs (agy, Grok) live here,
-  // outside any floor's hive, so a second floor, a moved hive or an older app
-  // version cannot pull the file out from under a running agent (B23 point 5).
-  hive.setSharedBinDir(join(app.getPath('appData'), 'munder-difflin', 'shared', 'bin'));
-  // An agy hooks file 0.5.7 wrote in a shape agy rejects is written again.
-  try { hive.repairAgyHooks(); } catch { /* best-effort */ }
-  // 0.5.6: every agent's prompt names md-secret.cjs, so a key saved later is used with no restart.
-  hive.setSecretHelperPath(secretScriptPath());
-  // 0.5.8 (founder, 9 Nov 2026): every agent's start brief names what it can reach now,
-  // in words (shared/integrationList.ts): its own grants, then this computer's webhooks.
-  hive.setIntegrationsNow((agentId) => integrationList(integrations.enabledIds().map((id) => integrations.getRecord(id)), webhookListNow()));
-  hive.setOrchestratorMaySpawn(readConfig().orchestratorMaySpawn !== false);
-  hive.setTicketPrefix(readConfig().ticketPrefix);
-  // An app-start marker in the event log. log.jsonl had twelve event kinds and
-  // none of them meant "the app restarted", so a relaunch, and more importantly a
-  // switch between a packaged build and a local one, was invisible to every agent
-  // reading the feed. That gap cost a multi-hour investigation whose answer was
-  // exactly this: a local build inherits the launching shell's umask, a
-  // Finder-launched app does not.
-  hive.appendLog({
-    kind: 'app-start',
-    version: app.getVersion(),
-    packaged: app.isPackaged,
-    // WHICH bundle, not just which version. Version plus packaged is not enough
-    // to tell two builds apart: a stale copy in /Applications and a fresh one in
-    // dist/ can report the same version and both be packaged, and picking the
-    // wrong one by habit looks exactly like the new build being broken. Cost us
-    // twice before this line existed.
+  // The office boot sequence is shared with the web server (src/main/office/startOffice.ts).
+  // Same calls, same order as before; the Electron-only parts run in the hooks below.
+  startOffice(officeHost, {
+    hive,
+    ptyManager,
+    control,
+    breaker,
+    telemetry,
+    hookServer,
+    memory,
+    knowledge,
+    db: persist,
+    reflector, // bound oversized memory.md files on a timer (no-op until threshold)
+    handoffJob, // trim each handoff.md past its limits on a timer (0.5.6)
+    // Tell the hive what it is running inside, BEFORE anything spawns: the prompt
+    // builder reads this, so an agent spawned earlier would never learn it.
     appPath: app.getAppPath(),
-    exePath: process.execPath,
-    electron: process.versions.electron,
-    platform: process.platform
-  });
-  control.replaceAutoDeliveryPauses(readConfig().autoDeliveryPausedAgents ?? []);
-  // The restore's main-side half, read BEFORE the step below marks every entry
-  // with no live PTY stopped. See src/shared/agentLive.ts.
-  captureBootGate();
-  markStoppedAtBoot(); // #57/#58: no live PTY means stopped, never archived (0.5.8)
-  // Codex daemons a crash, a force quit or an older build left for this
-  // hive's agents. This floor holds the hive (acquireFloorAtBoot), so no other
-  // app runs them; a live agent is skipped. In the background.
-  try {
-    const root = hive.root();
-    if (root) {
-      const cli = async (): Promise<{ executable: string; env: NodeJS.ProcessEnv }> => {
-        const PATH = await shellPathReady();
-        return { executable: resolveCliCommand('codex'), env: { ...process.env, PATH } };
-      };
-      void codexDaemons.sweep({ hiveRoot: root, live: new Set(ptyToAgent.values()), cli })
-        .catch((e) => console.error('[codex-daemon] launch sweep failed:', e));
-    }
-  } catch (e) { console.error('[codex-daemon] launch sweep failed:', e); }
-  // One whole scan of the hive, with the untracked cache off (0.5.5 commit
-  // queue): it commits whatever changed while the app was closed or after a
-  // crash, and the launch writes above with it. In the background; the start
-  // does not wait. Before the router, whose first beats would otherwise be the
-  // first commit.
-  hive.scanCommitsAtStart();
-  hive.setDemandWake(wakeDemand);
-  hive.startRouter();
-  startConnectionRequests();
-  // W-A (0.4.9): archive old cards and cap the board, once now and then hourly.
-  // After the router so the board ask has a live door to god's inbox.
-  startTaskHygiene(hive);
-  // 0.4.10: bound the stores that never had a cap — the cost ledger, the event
-  // log, the roster backups, the handled-message archives, the spawn queue's
-  // done/failed folders, the two files hygiene moves its bloat INTO, and the
-  // memory condense backups. Delayed then hourly, and deliberately after
-  // startTaskHygiene so a boot sweep never trims the archive in the same tick
-  // hygiene is appending to it. See src/shared/retention.ts for every bound and
-  // the one sentence that defends it.
-  startRetention(() => ({ hiveRoot: hive.root(), harnessHome: readConfig().harnessHome ?? null }));
-  // 0.5.6: the agents' finished Codex conversations, which nothing removed (one
-  // person had 2.8 GB). A few minutes after start, then daily, async and one
-  // run at a time. Keeps every registry session and every hook reported
-  // transcript; see codexSessionPrune.ts for each rule.
-  startCodexSessionPrune({
-    input: () => {
-      const root = hive.root();
-      if (!root) return null;
-      const registryPath = join(root, 'registry.json');
-      return {
-        codexHome: join(homedir(), '.codex'),
-        hiveRoot: root,
-        keep: () => {
-          // Read strictly: a registry that cannot be read throws, and the
-          // folder is skipped rather than walked with nothing to keep.
-          const { chains, agentIds } = registryKeep(readFileSync(registryPath, 'utf8'));
-          return { chains, paths: agentIds.map((id) => hookServer.transcriptPath(id)) };
+    // Hook shims named by the user's GLOBAL CLI configs (agy, Grok) live here,
+    // outside any floor's hive, so a second floor, a moved hive or an older app
+    // version cannot pull the file out from under a running agent (B23 point 5).
+    sharedBinDir: join(app.getPath('appData'), 'munder-difflin', 'shared', 'bin'),
+    // 0.5.6: every agent's prompt names md-secret.cjs, so a key saved later is used with no restart.
+    secretHelperPath: secretScriptPath(),
+    // 0.5.8 (founder, 9 Nov 2026): every agent's start brief names what it can reach now,
+    // in words (shared/integrationList.ts): its own grants, then this computer's webhooks.
+    integrationsNow: (agentId) => integrationList(integrations.enabledIds().map((id) => integrations.getRecord(id)), webhookListNow()),
+    onDemandWake: wakeDemand,
+    // 0.5.3, B23: one floor per hive. A hive another live floor holds is refused
+    // here with a dialog, and the process relaunches on another folder or quits;
+    // nothing below may start against it (the hook server would steal that
+    // floor's agents, see floorLock.ts).
+    beforeGate: () => acquireFloorAtBoot(floorGateDeps()),
+    beforeRouter: () => {
+      // The restore's main-side half, read BEFORE the step below marks every entry
+      // with no live PTY stopped. See src/shared/agentLive.ts.
+      captureBootGate();
+      markStoppedAtBoot(); // #57/#58: no live PTY means stopped, never archived (0.5.8)
+      // Codex daemons a crash, a force quit or an older build left for this
+      // hive's agents. This floor holds the hive (acquireFloorAtBoot), so no other
+      // app runs them; a live agent is skipped. In the background.
+      try {
+        const root = hive.root();
+        if (root) {
+          const cli = async (): Promise<{ executable: string; env: NodeJS.ProcessEnv }> => {
+            const PATH = await shellPathReady();
+            return { executable: resolveCliCommand('codex'), env: { ...process.env, PATH } };
+          };
+          void codexDaemons.sweep({ hiveRoot: root, live: new Set(ptyToAgent.values()), cli })
+            .catch((e) => console.error('[codex-daemon] launch sweep failed:', e));
         }
-      };
+      } catch (e) { console.error('[codex-daemon] launch sweep failed:', e); }
+      // startOffice then runs scanCommitsAtStart (one whole scan with the untracked
+      // cache off, 0.5.5 commit queue), setDemandWake and startRouter.
     },
-    onResult: (r) => {
-      if (r.files > 0) {
-        hive.appendLog({ kind: 'codex-sessions-pruned', files: r.files, bytes: r.bytes });
-        console.log(`[codex-prune] removed ${r.files} old Codex conversation file(s), ${r.bytes} bytes, ${r.dirs} empty folder(s)`);
+    afterRouter: () => startConnectionRequests(),
+    // startOffice then: startTaskHygiene (W-A 0.4.9) and startRetention (0.4.10,
+    // see src/shared/retention.ts), then the Codex prune below.
+    // 0.5.6: the agents' finished Codex conversations, which nothing removed (one
+    // person had 2.8 GB). A few minutes after start, then daily, async and one
+    // run at a time. Keeps every registry session and every hook reported
+    // transcript; see codexSessionPrune.ts for each rule.
+    codexPrune: {
+      input: () => {
+        const root = hive.root();
+        if (!root) return null;
+        const registryPath = join(root, 'registry.json');
+        return {
+          codexHome: join(homedir(), '.codex'),
+          hiveRoot: root,
+          keep: () => {
+            // Read strictly: a registry that cannot be read throws, and the
+            // folder is skipped rather than walked with nothing to keep.
+            const { chains, agentIds } = registryKeep(readFileSync(registryPath, 'utf8'));
+            return { chains, paths: agentIds.map((id) => hookServer.transcriptPath(id)) };
+          }
+        };
+      },
+      onResult: (r) => {
+        if (r.files > 0) {
+          hive.appendLog({ kind: 'codex-sessions-pruned', files: r.files, bytes: r.bytes });
+          console.log(`[codex-prune] removed ${r.files} old Codex conversation file(s), ${r.bytes} bytes, ${r.dirs} empty folder(s)`);
+        }
+        if (r.refused.length) console.warn('[codex-prune]', r.refused.join('; '));
       }
-      if (r.refused.length) console.warn('[codex-prune]', r.refused.join('; '));
-    }
+    },
+    beforeHooks: () => {
+      startEphemeralWorkerWatcher(); // poll HIVE_ROOT/spawn-requests → ephemeral workers
+      // Phase 2: the loopback secret broker. Bind it BEFORE workers spawn so each spawn can
+      // be granted a capability token + the broker URL in its env. Loopback-only, idempotent.
+      void integrationBroker.start().then((r) => {
+        if (r.ok) {
+          console.log('[broker] integration broker listening on', integrationBroker.url());
+          // New port, no tokens: re-grant every agent already running (one restored
+          // before the port was bound, or one that outlived a home change) through
+          // its .broker file, since its env still holds the old URL or none.
+          const n = brokerGrants.onBrokerStart();
+          if (n > 0) console.log(`[broker] re-granted ${n} running agent(s) via .broker`);
+        }
+        else console.error('[broker] failed to start:', r.error);
+      });
+      ensureDefaultMissions(); // one-time: seed the built-in heartbeat, retire old missions
+      syncMissions(); // arm recurring auto-dispatch missions now the router is live
+      startAutomationArming(); // …and keep them armed whichever door saves them next
+      syncContextTriggers(); // …and the context trigger's own compact/clear cadences
+      // Pair replies to inbound webhook messages in the ledger. Tied to the FEATURE
+      // (any endpoint configured), not to the server: an approved message's card can
+      // finish long after the operator switched the public surface back off, and its
+      // reply still belongs in the history.
+      if ((readConfig().webhookTriggers ?? []).length > 0) startWebhookDoneObserver();
+      // startOffice then starts the hook server + Claude's native http hooks (0.5.5),
+      // and binds the telemetry collector before any agent spawns.
+    },
+    // After the login shell's PATH has landed: mempalace is looked for on it.
+    refreshMemory: () => { void launchEnvReady().then(() => memory.refresh()); }, // init shared palace + mine loop (no-op without mempalace)
+    // A laptop that has synced names its archives -laptop from the first condense (PR 20b).
+    afterMemory: () => { const home = readConfig().harnessHome; if (home) adoptArchiveSide('laptop', join(home, 'sync.git')); },
+    afterStart: () => armAlwaysOnBeats()
   });
-  startEphemeralWorkerWatcher(); // poll HIVE_ROOT/spawn-requests → ephemeral workers
-  // Phase 2: the loopback secret broker. Bind it BEFORE workers spawn so each spawn can
-  // be granted a capability token + the broker URL in its env. Loopback-only, idempotent.
-  void integrationBroker.start().then((r) => {
-    if (r.ok) {
-      console.log('[broker] integration broker listening on', integrationBroker.url());
-      // New port, no tokens: re-grant every agent already running (one restored
-      // before the port was bound, or one that outlived a home change) through
-      // its .broker file, since its env still holds the old URL or none.
-      const n = brokerGrants.onBrokerStart();
-      if (n > 0) console.log(`[broker] re-granted ${n} running agent(s) via .broker`);
-    }
-    else console.error('[broker] failed to start:', r.error);
-  });
-  ensureDefaultMissions(); // one-time: seed the built-in heartbeat, retire old missions
-  syncMissions(); // arm recurring auto-dispatch missions now the router is live
-  startAutomationArming(); // …and keep them armed whichever door saves them next
-  syncContextTriggers(); // …and the context trigger's own compact/clear cadences
-  // Pair replies to inbound webhook messages in the ledger. Tied to the FEATURE
-  // (any endpoint configured), not to the server: an approved message's card can
-  // finish long after the operator switched the public surface back off, and its
-  // reply still belongs in the history.
-  if ((readConfig().webhookTriggers ?? []).length > 0) startWebhookDoneObserver();
-  hookServer.start();
-  // Claude's native http hooks (0.5.5 perf, item 6). Bound once for the whole
-  // app run; a spawn that beats it gets the command hooks and a log line.
-  void hookServer.startHttp().then((ep) => {
-    if (!ep) console.error('[hive] hook http listener did not bind; Claude agents keep command hooks');
-  });
-  // Bind the telemetry collector BEFORE the renderer spawns any agent, then point
-  // the hive at it so every subsequent spawn is instrumented. Best-effort — a bind
-  // failure just leaves telemetry off (transcript reconciler stays). No breaker.start():
-  // the breaker is POLICY-only, ticked by the heartbeat beat (#1, ships disabled).
-  void telemetry.start().then((r) => {
-    if (r.ok && r.endpoint) { hive.setOtelEndpoint(r.endpoint); console.log('[telemetry] collector listening', r.endpoint); }
-    else console.error('[telemetry] collector failed to start:', r.error);
-  });
-  // After the login shell's PATH has landed: mempalace is looked for on it.
-  void launchEnvReady().then(() => memory.refresh()); // init shared palace + mine loop (no-op without mempalace)
-  // A laptop that has synced names its archives -laptop from the first condense (PR 20b).
-  { const home = readConfig().harnessHome; if (home) adoptArchiveSide('laptop', join(home, 'sync.git')); }
-  reflector.start(); // bound oversized memory.md files on a timer (no-op until threshold)
-  handoffJob.start(); // trim each handoff.md past its limits on a timer (0.5.6)
-
-  armAlwaysOnBeats();
 }
 
 /** Cadence of the worker inbox-wake watchdog (#151). Well under the renderer's

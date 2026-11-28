@@ -22,6 +22,7 @@ import { buildOrchestrationGraph, retryHiveTask, resolveTaskApproval } from './o
 import { ENGINE_NAME, ENGINE_MONOGRAM } from '../shared/engine';
 import modelCatalog from '../shared/modelCatalog.json';
 import { existsSync, readdirSync, statSync } from 'node:fs';
+import { samePath } from '../main/floorLock';
 
 /** All the backend singletons the routes need. */
 export interface RouteDeps {
@@ -37,6 +38,21 @@ export interface RouteDeps {
   db: PersistStore;
   telemetry: TelemetryCollector;
   observability: ObservabilityStore;
+  onHarnessHomeReady?: () => void;
+  /** Whether the office engine is running, on which home, and why it was refused (floor lock). */
+  officeStatus?: () => { running: boolean; home: string | null; refused: string | null };
+}
+
+/**
+ * The desktop app never switches hives while it runs (it writes the new home and relaunches).
+ * The server does the same: while an office runs on one home, a different home is refused, so
+ * the running router never starts working against another folder mid-run.
+ */
+function homeChangeRefusal(deps: RouteDeps, nextHome: unknown): string | null {
+  const st = deps.officeStatus?.();
+  if (!st?.running || !st.home || typeof nextHome !== 'string') return null;
+  if (samePath(st.home, nextHome)) return null;
+  return `The office is running on ${st.home}. Stop the server, then choose the new folder.`;
 }
 
 // ─── Config routes ──────────────────────────────────────────────────────────
@@ -57,8 +73,16 @@ export function registerConfigRoutes(deps: RouteDeps): void {
     };
   });
 
-  api.patch('/api/config', async (_req, _res, _params, body) => {
+  api.patch('/api/config', async (_req, res, _params, body) => {
     const patch = body as Partial<HarnessConfig>;
+    if (patch && 'harnessHome' in patch) {
+      const refusal = homeChangeRefusal(deps, patch.harnessHome);
+      if (refusal) {
+        res.writeHead(409, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: refusal }));
+        return;
+      }
+    }
     writeConfig(patch);
     deps.ws.broadcast('config:changed', readConfig());
     return { ok: true };
@@ -66,12 +90,19 @@ export function registerConfigRoutes(deps: RouteDeps): void {
 
   api.post('/api/config/harness-home', async (_req, _res, _params, body) => {
     const { path } = body as { path: string };
+    const refusal = homeChangeRefusal(deps, path);
+    if (refusal) return { ok: false, error: refusal, office: deps.officeStatus?.() };
     const result = ensureHarnessHome(path);
     if (result.ok) {
       writeConfig({ harnessHome: path });
+      deps.onHarnessHomeReady?.();
       deps.ws.broadcast('config:changed', readConfig());
     }
-    return result;
+    return { ...result, office: deps.officeStatus?.() };
+  });
+
+  api.get('/api/office/status', async () => {
+    return deps.officeStatus?.() ?? { running: false, home: null, refused: null };
   });
 
   api.post('/api/config/folder-state', async (_req, _res, _params, body) => {
