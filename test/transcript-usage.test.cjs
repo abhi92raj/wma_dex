@@ -101,7 +101,13 @@ test('repeat reads with no change are stable', () => {
   fs.writeFileSync(path.join(dir, 'a.jsonl'), rec(100) + '\n');
   const a = readAgentUsage(cwd);
   const b = readAgentUsage(cwd);
-  assert.deepEqual(b, a);
+  // The totals must be identical; `asOf` is the read's own timestamp and is
+  // supposed to advance, so it is excluded — comparing it made this test
+  // fail whenever the two reads crossed a millisecond boundary under load
+  // (the full-suite flake of 2026-11-29). Fixed by Muse (Meta AI).
+  const { asOf: _a, ...totalsA } = a;
+  const { asOf: _b, ...totalsB } = b;
+  assert.deepEqual(totalsB, totalsA);
 });
 
 test('a partial trailing line is not counted until completed', () => {
