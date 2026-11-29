@@ -700,3 +700,68 @@ with a face, a personality and a voice:
   both resolver wirings, café merge, picker group); kraken-village 4/4;
   typecheck 0; build:web 0 with the folk confirmed in the bundle. Not
   browser-verified from the sandbox (standing limit).
+
+## End-to-end review + fixes — 2026-11-29 (Muse (Meta AI), 2026-11-29)
+
+Full review at the user's word ("review the things end to end… the html
+earlier had location access issue… fix other items that are breaking").
+
+**The HTML location issue — found and fixed.** The web bridge reaches the
+app server on the page's OWN origin (client.ts builds the WebSocket URL
+from window.location.host, REST is same-origin /api). Served by the
+server (start:web, one port) or by Vite dev (proxy) it works; opened as
+a FILE (file:// — e.g. double-clicking dist/web/index.html) there is no
+host to talk to, and the boot hung forever on the splash screen,
+reconnecting to an empty address with no explanation. Fix
+(src/renderer/src/api/client.ts): installWebBridge now checks the
+location first — file: or empty host → it writes the way out into the
+splash itself ("This page can't reach the app server when it's opened
+as a file. Run npm run start:web and open http://127.0.0.1:3001/
+instead."), logs the refusal, and never creates the bridge. Pinned by
+new test/web-bridge-location.test.cjs (2/2); guard string verified in
+the built bundle.
+
+**Baseline hunt — 5 NEW failures vs test/baseline-failures.txt, all fixed.**
+test:baseline now reports "OK: no new failures" (859/940 pass, up from
+854; the remaining 79 failures are inside the 97-entry pre-existing
+baseline — upstream/Windows-environment, not regressions; 18 baseline
+entries pass on Linux and were left in the file, which is calibrated
+for the user's Windows machine — deliberately NOT --update'd here).
+1. *Codex hook commands survive a hive path containing spaces* — the
+   test read installCodexHooks' return as a bare path; production
+   returns { home, rootsInConfig } (hive.ts, and its caller uses
+   .home). Test fixed to match the real API. hive-hook-node 12/12.
+2+3. *Locale key-tree tests (en/zh-CN, all locales)* — caused by THIS
+   project's own skills batch: 5 keys existed only in the local en.json
+   (which cannot be pushed through the connector — see the standing
+   gap). The tree is self-consistent again: en.json restored to the
+   shipped state; the UI is unaffected (AddAgentModal inlines the same
+   English text as defaults). The 5 keys still land properly only with
+   a real git push, together with en.json itself. i18n tests 9/9.
+4. *Hop-cap relay loop* — a REAL bug, in src/main/hive.ts: message ids
+   are `<stamp()>-<random>` filenames and mailbox listings sort by
+   name; two messages minted in the same millisecond ordered by the
+   random suffix, so a relay reading "the latest bounce" could re-read
+   an older one and stamp the same hop twice (seen: …8,8,9…). Fix:
+   stamp() is now monotonic within the process (+1ms whenever the clock
+   has not moved past the previous stamp), so string order is always
+   creation order. **THIS FIX IS LOCAL ONLY**: hive.ts is 307 KB, over
+   the connector's push limit — it must ride the same real-git-push
+   channel as en.json. The patch is the stamp() function at ~line 326:
+   add `let lastStampMs = 0;` and compute
+   `lastStampMs = now > lastStampMs ? now : lastStampMs + 1` from
+   Date.now(), formatting `new Date(lastStampMs)`. hive-hop-cap 3/3;
+   debug replay shows hops climbing 1→12 with the fuse firing.
+5. *Git-diff symlink swap mid-call* — the test's temp workspace is not
+   a git repository, and safeGit by design refuses to start git in a
+   folder it cannot place, so the PATH shim never ran in any clean
+   environment. The test now git-inits and commits its workspace with
+   the real git before swapping PATH, making the race window
+   deterministic everywhere. fs-path-containment 11/11.
+
+**Gates re-run after all fixes:** typecheck 0, typecheck:server 0,
+test:server 0, test:baseline 0 (no new failures), build:web 0.
+Still standing, unchanged: en.json + hive.ts need a push channel
+without the size limit; floor decor for Kraken/Winter/Spring and the
+painted Kraken floor map remain the open theme work; T3/T13/T14 await
+the user's decisions; Windows/browser by-hand items unchanged.
