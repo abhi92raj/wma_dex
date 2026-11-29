@@ -72,14 +72,20 @@ test('the KG line degrades to the env-var spelling when no path is supplied', as
 test('protocol paths use native separators the agent can actually use', async (t) => {
   const { inj, dir, root } = await floor(t);
   const prompt = promptOf(inj);
+  // 0.5.6 protocol rewrite: the prompt no longer spells the inbox, its
+  // .done folder or the agent's own memory.md as absolute paths — the
+  // wake prints the mail and the app files it (wakeFiling), and memory.md
+  // is named relative to the agent folder the prompt does give. The paths
+  // it DOES give absolutely must still be native-joined. Updated
+  // 2026-11-29 by Muse (Meta AI).
   for (const p of [
-    path.join(dir, 'memory.md'),
-    path.join(dir, 'inbox'),
-    path.join(dir, 'inbox', '.done'),
+    dir,
+    root,
     path.join(dir, 'outbox'),
     path.join(root, 'PROTOCOL.md'),
     path.join(root, 'fleet.json'),
-    path.join(root, 'registry.json')
+    path.join(root, 'registry.json'),
+    path.join(root, 'memory-index.md')
   ]) {
     assert.ok(prompt.includes(p), `missing native-separator path: ${p}`);
   }
@@ -96,15 +102,21 @@ test('protocol paths use native separators the agent can actually use', async (t
   }
 });
 
-test('the Stop-hook drain text uses native separators too', async (t) => {
-  const { hive, dir } = await floor(t);
-  hive.send({ to: 'god-1', act: 'request', subject: 'ping', body: 'hello' }, 'tester');
-  const { block, reason } = hive.drainForStop('god-1');
-  assert.equal(block, true);
-  assert.ok(reason.includes(path.join(dir, 'inbox')));
-  assert.ok(reason.includes(path.join(dir, 'inbox', '.done')));
-  assert.ok(!reason.includes('/inbox/ for full detail'), 'old mixed-separator form');
-  assert.ok(!reason.includes('inbox/.done/'), 'old mixed-separator form');
+test('the wake names an unprinted file with the separator of its inbox path', async (t) => {
+  // The Stop-hook drain this test pinned is gone: since 0.5.6 the app
+  // files wake-printed mail itself at turn end (main/wakeFiling.ts) and
+  // HiveManager.drainForStop no longer exists. The agent-facing file path
+  // that remains is the one the WAKE gives for a body too long to print,
+  // and it must follow the separator of the inbox path it was handed —
+  // backslashes for a Windows inbox, slashes for a POSIX one, never a
+  // string-concatenated mix. Updated 2026-11-29 by Muse (Meta AI).
+  const { buildInboxWake } = loadTs('src/shared/hiveNudge.ts');
+  const long = { id: 'msg-long', from: 'god', act: 'inform', subject: 'big', body: 'x'.repeat(5000) };
+  const win = buildInboxWake([long], 'C:\\hive\\agents\\god-1\\inbox');
+  assert.ok(win.text.includes('C:\\hive\\agents\\god-1\\inbox\\msg-long.json'), 'windows inbox path joined with backslashes');
+  assert.ok(!win.text.includes('inbox/msg-long.json'), 'no forward-slash join on a windows path');
+  const posix = buildInboxWake([long], '/hive/agents/god-1/inbox');
+  assert.ok(posix.text.includes('/hive/agents/god-1/inbox/msg-long.json'), 'posix inbox path joined with slashes');
 });
 
 test('the injected prompt survives the Windows ARRAY argv path byte for byte', async (t) => {

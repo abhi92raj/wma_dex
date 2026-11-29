@@ -21,7 +21,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const loadTs = require('./load-ts.cjs');
 
-const { inboxNudgeText, isInboxNudge } = loadTs('src/shared/hiveNudge.ts');
+const { inboxNudgeText, isInboxNudge, wakeIds } = loadTs('src/shared/hiveNudge.ts');
+
+// 0.5.6: the wake takes the messages themselves (WakeMessage objects) and
+// PRINTS them, instead of naming bare ids for the agent to go and open.
+// The payload tests below were written for the id-list shape; updated
+// 2026-11-29 by Muse (Meta AI).
+const msg = (id, extra = {}) => ({ id, from: 'god', act: 'inform', subject: `about ${id}`, body: 'the body', ...extra });
 
 // — the queue's one-pending-nudge invariant depends entirely on this predicate —
 
@@ -51,19 +57,27 @@ test('prose that merely mentions the inbox is NOT a nudge', () => {
 // — the payload —
 
 test('the nudge names the messages that prompted it', () => {
-  const text = inboxNudgeText(['2026-08-19T17-10-00-000Z-broadcast-retro-rule']);
+  const text = inboxNudgeText([msg('2026-08-19T17-10-00-000Z-broadcast-retro-rule')]);
   assert.match(text, /2026-08-19T17-10-00-000Z-broadcast-retro-rule/);
+  assert.match(text, /about 2026-08-19T17-10-00-000Z-broadcast-retro-rule/, 'the message itself is printed, not just named');
 });
 
-test('the nudge keeps the pending inbox authoritative, not the id list', () => {
-  // A nudge suppressed by the one-pending rule leaves its ids unnamed, so an
-  // agent that stopped at the list would miss that mail entirely.
-  const text = inboxNudgeText(['msg-1']);
-  assert.match(text, /authoritative/);
+test('the nudge files what it printed and names the rest against the inbox', () => {
+  // The old text called the pending inbox "authoritative" over the id
+  // list. The 0.5.6 wake makes the TYPED TEXT the authority instead: the
+  // filing reads the ids back out of its closing lines (wakeIds), so a
+  // message can only be filed if the agent was actually shown it. A body
+  // too long to print is named by path and left to the agent, with the
+  // inbox/.done/ instruction. Updated 2026-11-29 by Muse (Meta AI).
+  const text = inboxNudgeText([
+    msg('msg-1'),
+    msg('msg-2', { body: 'x'.repeat(5000) })
+  ]);
   assert.match(text, /inbox\/\.done\//);
+  assert.deepEqual(wakeIds(text), { filed: ['msg-1'], yours: ['msg-2'] });
 });
 
-test('a nudge with no ids is still a well-formed nudge', () => {
+test('a nudge with no messages is still a well-formed nudge', () => {
   const text = inboxNudgeText([]);
   assert.equal(isInboxNudge(text), true);
   assert.doesNotMatch(text, /at least:/);

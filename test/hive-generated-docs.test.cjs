@@ -85,14 +85,17 @@ test('refreshGeneratedDocs replaces stale generated hive docs', (t) => {
 });
 
 test('hive-service bootstrap refreshes generated hive docs', () => {
-  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/index.ts'), 'utf8');
-  const bootstrapBody = source.match(/function bootstrapHiveServices\(\): void \{([\s\S]*?)^\}/m)?.[1];
+  // The boot sequence moved out of index.ts into the shared
+  // src/main/office/startOffice.ts (the web server boots the same way);
+  // the check follows it. Updated 2026-11-29 by Muse (Meta AI).
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src/main/office/startOffice.ts'), 'utf8');
+  const bootstrapBody = source.match(/export function startOffice\([\s\S]*?hive\.setRuntimeInfo/)?.[0];
 
-  assert.ok(bootstrapBody, 'bootstrapHiveServices() is missing');
+  assert.ok(bootstrapBody, 'startOffice() boot sequence is missing');
   assert.match(
     bootstrapBody,
     /hive\.ensureHive\(\);\s*hive\.refreshGeneratedDocs\(\);/,
-    'bootstrapHiveServices() must refresh generated docs after ensuring the hive'
+    'startOffice() must refresh generated docs after ensuring the hive'
   );
   assert.equal(
     source.match(/hive\.refreshGeneratedDocs\(\);/g)?.length,

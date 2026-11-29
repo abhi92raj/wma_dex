@@ -101,7 +101,10 @@ test('batch token caps persist atomically before review advances', () => {
 test('Command Center sets and clears one cap through the atomic IPC', () => {
   const panel = readFileSync('src/renderer/src/components/CommandCenterPanel.tsx', 'utf8');
   const start = panel.indexOf('const setAgentCap =');
-  const end = panel.indexOf('\n\n  // The token meter', start);
+  // The handler is the last helper before the component's return now; the
+  // "// The token meter" section it used to precede moved into the JSX.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  const end = panel.indexOf('\n\n  return (', start);
   const capFlow = panel.slice(start, end);
 
   assert.ok(start >= 0 && end > start, 'Command Center cap handler is present');
