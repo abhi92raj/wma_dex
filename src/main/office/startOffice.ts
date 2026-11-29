@@ -51,6 +51,7 @@ import type { PersistStore } from '../db';
 import type { MemoryReflector } from '../reflect';
 import type { HandoffJob } from '../handoffJob';
 import { startTaskHygiene, stopTaskHygiene } from '../taskHygiene';
+import { startRoamer } from '../roamer';
 import { startRetention, stopRetention } from '../retention';
 import { startCodexSessionPrune, stopCodexSessionPrune } from '../codexSessionPrune';
 
@@ -145,6 +146,17 @@ export function startOffice(host: OfficeHost, deps: OfficeDeps): OfficeHandle {
 
   startTaskHygiene(hive);
   startRetention(() => ({ hiveRoot: hive.root(), harnessHome: host.readConfig().harnessHome ?? null }));
+  // The Roamer (2026-11-29): idle agents occasionally goof around with a
+  // coworker, in character, metered against a small daily token budget on
+  // the god provider. Off unless config.roamerEnabled; the beat reads the
+  // config fresh every time, so the Settings toggle needs no restart.
+  const stopRoamer = startRoamer({
+    registry: () => hive.registry(),
+    send: (partial, from) => { hive.send(partial, from); },
+    appendLog: (entry) => hive.appendLog(entry),
+    readConfig: () => host.readConfig(),
+    harnessHome: () => host.readConfig().harnessHome ?? null
+  });
   if (deps.codexPrune) startCodexSessionPrune(deps.codexPrune);
 
   deps.beforeHooks?.();
@@ -176,6 +188,7 @@ export function startOffice(host: OfficeHost, deps: OfficeDeps): OfficeHandle {
       stopped = true;
       try { hive.stopRouter(); } catch { /* best-effort */ }
       try { stopTaskHygiene(); } catch { /* best-effort */ }
+      try { stopRoamer(); } catch { /* best-effort */ }
       try { stopRetention(); } catch { /* best-effort */ }
       try { stopCodexSessionPrune(); } catch { /* best-effort */ }
       try { reflector?.stop(); } catch { /* best-effort */ }

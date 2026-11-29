@@ -247,6 +247,13 @@ export interface HarnessConfig {
    *  Details are secret-scrubbed by the observability store. Default ON in
    *  DEFAULTS; set false to keep tool spans in memory only. */
   traceMode?: boolean;
+  /** The Roamer (src/main/roamer.ts): idle agents occasionally goof around
+   *  with a coworker, in character, on a tiny daily token budget drawn from
+   *  the god agent's provider. Off by default; the budget is a hard ceiling
+   *  (default 20,000 estimated tokens/day) and the roamer falls back to
+   *  zero-cost template lines when it is spent. Added 2026-11-29. */
+  roamerEnabled?: boolean;
+  roamerDailyTokenBudget?: number;
   /** Per-server consent state for the default MCP bundle, keyed by catalog id.
    *  Seeded from MCP_CATALOG (safe-readonly ON, write/secret OFF); the user flips
    *  these in Settings. A server is wired into an agent only when enabled here. */
@@ -556,6 +563,8 @@ const DEFAULTS: HarnessConfig = {
   godProvider: 'claude',
   godModel: 'claude-opus-5-5',
   traceMode: true,
+  roamerEnabled: false,
+  roamerDailyTokenBudget: 20000,
   // Global default model for every agent that hasn't picked one explicitly — wins
   // over the role-based tiers (modelForRole) in the spawn handler, so all agents
   // (incl. god) default to Opus 5.5 (founder, 24 Sep). A per-agent model choice

@@ -54,6 +54,15 @@ export function applyConfigUpdate(patch: Partial<HarnessConfig>, deps: ConfigUpd
   if ('seasonalTheme' in patch) {
     patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'kraken' || patch.seasonalTheme === 'winter' || patch.seasonalTheme === 'spring' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
   }
+  // The Roamer (2026-11-29): a plain boolean, and a budget clamped to the
+  // roamer's own bounds so a hand-edited config cannot uncap the jester.
+  if ('roamerEnabled' in patch) {
+    patch.roamerEnabled = typeof patch.roamerEnabled === 'boolean' ? patch.roamerEnabled : undefined;
+  }
+  if ('roamerDailyTokenBudget' in patch) {
+    const n = typeof patch.roamerDailyTokenBudget === 'number' && Number.isFinite(patch.roamerDailyTokenBudget) ? Math.floor(patch.roamerDailyTokenBudget) : NaN;
+    patch.roamerDailyTokenBudget = Number.isFinite(n) ? Math.min(200000, Math.max(1000, n)) : undefined;
+  }
   const next = writeConfig(patch);
   // Live opt-in/out from Settings → Privacy (TELEMETRY.md).
   if (typeof patch?.telemetryEnabled === 'boolean') analytics.setEnabled(patch.telemetryEnabled);
