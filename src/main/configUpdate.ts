@@ -52,7 +52,7 @@ export function applyConfigUpdate(patch: Partial<HarnessConfig>, deps: ConfigUpd
   }
   // 0.5.5: the season is one of two words or absent, and absent is Halloween.
   if ('seasonalTheme' in patch) {
-    patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'kraken' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
+    patch.seasonalTheme = patch.seasonalTheme === 'halloween' || patch.seasonalTheme === 'kraken' || patch.seasonalTheme === 'winter' || patch.seasonalTheme === 'spring' || patch.seasonalTheme === 'none' ? patch.seasonalTheme : undefined;
   }
   const next = writeConfig(patch);
   // Live opt-in/out from Settings → Privacy (TELEMETRY.md).
