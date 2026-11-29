@@ -1040,3 +1040,58 @@ internal tests do not move the total). Not browser-verified from the
 sandbox, as ever: the pop-up and the dummy roam want a by-hand click
 on the user's machine; the dummy roam's inbox delivery is the same
 hive mail path proven live in the §6 orchestration QA.
+
+### Full QC pass — all parameters and workflows — Muse (Meta AI), 2026-11-29
+
+At the user's word ("Run QC on all parameters and workflow"), a full
+quality-control pass over the current build (HEAD 673ede0 + the one fix
+below):
+
+GATES (all green, run twice where noted): typecheck 0,
+typecheck:server 0, test:server 0, build:web 0; full unit suite via
+test:baseline 944/946 pass, 0 failing, 18 in baseline — "OK: no new
+failures" (before and after the fix).
+
+PARAMETERS audited:
+- Config surface (155 keys in HarnessConfig): the recently added keys
+  — seasonalTheme, roamerEnabled, roamerDailyTokenBudget — are present
+  in all four mirrors (config.ts type + DEFAULTS, configUpdate
+  sanitiser, cthApi type, renderer store type). traceMode is main-only
+  by design (in DEFAULTS, default on, no renderer surface) — noted,
+  not a defect. godProvider et al. flow through their dedicated
+  setters, as pinned by settings-one-save.
+- Providers: the model catalog's 13 providers exactly match the 13
+  agent presets in agentProvider.ts — no orphan either way. Login
+  coverage as designed (claude/codex/cursor/grok have login flows;
+  antigravity deliberately none — see the licence-auth entry).
+- Themes: season.css carries palette blocks for every season
+  (halloween 4, kraken 5, winter 4, spring 4) across skin × mode;
+  Settings picker matches the SEASONS list; skins office/professional.
+- Roamer constants in range: gaps 45–240 min, budget default 20,000
+  inside the 1,000–200,000 clamp, ledger persisted per day.
+- Skills ↔ Kraken Village houses aligned (kraken-village +
+  themes-and-skills suites, 11/11 this pass).
+
+WORKFLOWS exercised live (qc-live.mjs, production server, throwaway
+data dir): 15/15 PASS — boot + health; web app served at /; /api/config
+401 without/with wrong token, 200 with token; redacted config carries
+no raw key material; WS refused from an evil origin, opens locally;
+WS invoke config:get (roamer off by default, budget 20000) and
+roamer:test dispatching to the real handler, declining gracefully on
+an empty floor; SIGKILL + reboot on the same data dir with state
+persisted.
+
+FINDING + FIX: seasonalTheme defaulted to `undefined` in DEFAULTS, so
+JSON serialization dropped it — the parameter was ABSENT from every
+served config until a theme was first picked (the one failing live
+check). Fixed to 'none' with a signed comment: every consumer reads
+the value through normalizeSeason(), where 'none' and undefined are
+identical, and the Settings picker's stored-season comparison is
+normalize-based, so behaviour is unchanged. Re-verified: typecheck 0,
+theme suites 11/11, live parameter check now passes, full suite
+unchanged at 944/946, 0 failing.
+
+NOT covered (standing sandbox limits, unchanged): Electron GUI,
+real-browser rendering of the new UI, live sessions on the user's real
+CLI logins, Windows behaviour, and the previously recorded remainders
+(T12/T16 items, in-office floor decor for the newer seasons).
