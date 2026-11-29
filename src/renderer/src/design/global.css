@@ -1,5 +1,6 @@
 @import './fonts.css';
 @import './tokens.css';
+@import './professional.css';
 @import './season.css';
 
 *, *::before, *::after { box-sizing: border-box; }

@@ -16,6 +16,7 @@ import './i18n';
 // Stamps data-cth-season on <html> before the first paint, so the painter
 // dresses the cast from the very first portrait.
 import './design/season';
+import './design/skin';
 import { startWindowControls } from './design/windowChrome';
 import { WindowDragStrip } from './components/WindowDragStrip';
 
