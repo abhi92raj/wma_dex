@@ -982,3 +982,61 @@ claiming the suite was flake-free.
   it on.
 
 — Muse (Meta AI), 2026-11-29
+
+### Editor-shared sign-in confirmed + Roamer instructions pop-up and dummy test bot — Muse (Meta AI), 2026-11-29
+
+The user's follow-up on the licence work: Antigravity and Claude Code
+authenticate inside VS Code / the editors, separate authentication may
+not be allowed, so the app must ride on THAT sign-in (Codex or the VS
+Code native extensions) rather than its own. Verified per provider and
+pinned (test/provider-licence-auth.test.cjs, now 10 tests):
+
+- Claude: the app never assigns a per-agent CLAUDE_CONFIG_DIR (hive.ts
+  does not mention it); spawns read the operator's CLAUDE_CONFIG_DIR or
+  the real ~/.claude (spawnAgent.ts), and ptyEnv deliberately KEEPS the
+  operator's CLAUDE_CONFIG_DIR / CLAUDE_CODE_OAUTH_TOKEN ("Configuration,
+  not identity"). The VS Code extension and the CLI share that store, so
+  signing in inside VS Code signs in every agent. No HOME override
+  anywhere in the spawn paths (the one CODEX_HOME assignment in
+  spawnAgent points an agent at its OWNER's Codex home — sharing again).
+- Antigravity: no home override of any kind; its hooks are installed
+  into the real ~/.gemini (installAgyHooks), so agents use the login
+  agy itself established (its first-run Google link, surfaced by the
+  app) under the user's own Google account.
+- Gemini CLI: only the hook system-settings file is per-agent
+  (.gemini-hive, via GEMINI_CLI_SYSTEM_SETTINGS_PATH); the code comment
+  and now a test pin that auth stays in the normal GEMINI_CLI_HOME.
+- Codex: unchanged — auth.json linked from the real ~/.codex.
+No auth code changed; the deliverable is the verification + the pins.
+
+Roamer setup UX, as asked ("an instruction pop-up during this setup of
+bot should already be there", "what about the test bot or the dummy
+bot?"):
+
+- "How it works" button in Settings → General → Environment's Roamer
+  row opens a ClassicSheet instruction pop-up: what the bot does, who
+  writes the lines (Michael's model, one tiny one-shot), the budget as
+  a hard ceiling with free-line fallback, who gets picked, and what
+  the Test bot does.
+- "Test bot" button (in the row and in the pop-up) runs ONE dummy roam
+  immediately: new 'roamer:test' channel (src/main/ipc/roamer.ts,
+  registered by BOTH hosts) → createRoamerTest → roamOnce with
+  { test: true } — the full path (pair picking, delivery, logging)
+  with the model branch disabled, zero budget spent, the mail
+  labelled "Roamer test — dummy run", the log entry marked test. The
+  row reports the outcome inline ("Dummy roam sent — A → B: '…'"), or
+  the plain reason it could not run (needs two agents, one idle).
+  Works while the roamer is off — that is its point.
+- cthApi.roamerTest() added; roamer.test.cjs grew to 14 tests
+  (test-mode: no model call, no spend, labelled subject, log flag;
+  createRoamerTest happy + lonely-floor paths).
+
+Verification: roamer 14/14 and licence-auth 10/10 standalone; gates
+typecheck 0, typecheck:server 0, test:server 0, build:web 0 with
+"Test bot" and "How the Roamer bot works" in the built bundle; full
+suite 944/946 pass, 0 failing, 18 in baseline — "OK: no new failures"
+(the suite counts these harness-style files once each, so the +4
+internal tests do not move the total). Not browser-verified from the
+sandbox, as ever: the pop-up and the dummy roam want a by-hand click
+on the user's machine; the dummy roam's inbox delivery is the same
+hive mail path proven live in the §6 orchestration QA.
