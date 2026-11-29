@@ -148,12 +148,24 @@ test('version bounds survive the parse', () => {
 
 // ─── the overlay ────────────────────────────────────────────────────────────
 
-test('a remote provider replaces that list; the others keep the baked one', () => {
+test('a remote provider leads that list; baked models it omits are kept after it', () => {
+  // Merge, not replace — deliberately (modelCatalogPayload.ts, the 24 Sep
+  // incident): the remote file lags a release, and a replace dropped the
+  // very model the build shipped as its default. The remote leads and
+  // wins by id; silence is not retirement (maxAppVersion is). This test
+  // asserted the old replace semantics; updated 2026-11-29 by Muse
+  // (Meta AI).
   const before = modelsForProvider('codex');
   assert.ok(applyRemoteModelCatalog(parseModelCatalog(ok({
     claude: [{ id: 'claude-next-9', label: 'Next 9' }]
   }))));
-  assert.deepEqual(modelsForProvider('claude'), [{ id: 'claude-next-9', label: 'Next 9' }]);
+  const claude = modelsForProvider('claude');
+  assert.deepEqual(claude[0], { id: 'claude-next-9', label: 'Next 9' }, 'the remote entry leads');
+  assert.deepEqual(
+    claude.slice(1).map((m) => m.id),
+    baked.providers.claude.map((m) => m.id),
+    'every baked model the remote did not mention is kept, in order'
+  );
   assert.deepEqual(modelsForProvider('codex'), before, 'codex was not in the remote copy');
 });
 
@@ -163,7 +175,8 @@ test('the Claude-only surfaces read the overlay, not a snapshot', () => {
   applyRemoteModelCatalog(parseModelCatalog(ok({
     claude: [{ id: 'claude-next-9', label: 'Next 9' }]
   })));
-  assert.deepEqual(agentModels(), [{ id: 'claude-next-9', label: 'Next 9' }]);
+  assert.deepEqual(agentModels(), modelsForProvider('claude'));
+  assert.equal(agentModels()[0].id, 'claude-next-9', 'the overlay leads, not the baked snapshot');
 });
 
 test('clearing the overlay restores the models the build shipped with', () => {
@@ -189,11 +202,14 @@ test('the version filter still runs over remote entries', () => {
     ]
   })));
   // No __APP_VERSION__ define outside a build, so the filter fails open and
-  // offers both — the deliberate "never hide every model" behaviour.
-  assert.deepEqual(modelsForProvider('claude').map((m) => m.id), ['always', 'later']);
+  // offers both — the deliberate "never hide every model" behaviour. The
+  // merged baked list rides after the remote entries (see the merge test
+  // above), unbounded, so it is offered at every version.
+  const bakedIds = baked.providers.claude.map((m) => m.id);
+  assert.deepEqual(modelsForProvider('claude').map((m) => m.id), ['always', 'later', ...bakedIds]);
   globalThis.__APP_VERSION__ = '0.4.6';
   try {
-    assert.deepEqual(modelsForProvider('claude').map((m) => m.id), ['always']);
+    assert.deepEqual(modelsForProvider('claude').map((m) => m.id), ['always', ...bakedIds]);
   } finally {
     delete globalThis.__APP_VERSION__;
   }

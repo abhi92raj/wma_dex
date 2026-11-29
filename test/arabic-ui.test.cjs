@@ -121,7 +121,13 @@ test('content direction in components is gated, never content-sniffed', () => {
     'components/MemoryPanel', 'components/MessageQueueComposer',
     'components/TasksKanban', 'components/ThreadsPanel',
     'components/triggers/ContextSection', 'components/triggers/SchedulesSection',
-    'components/triggers/TriggerHistoryTab'
+    'components/triggers/TriggerHistoryTab',
+    // Carried over since the PR: sites that moved to (or were born in)
+    // components the original list did not name. CodexFoldersSection and
+    // limits/LimitsChip shipped UNGATED dir="auto" until 2026-11-29, when
+    // this sweep gated them — exactly the regression this test exists for.
+    'components/AskChoices', 'components/HistoryView',
+    'components/CodexFoldersSection', 'components/limits/LimitsChip'
   ];
   let gated = 0;
   for (const f of files) {
@@ -136,7 +142,7 @@ test('content direction in components is gated, never content-sniffed', () => {
     }
     gated += g.length;
   }
-  assert.ok(gated >= 17, `expected the PR's dir sites to be carried over, found ${gated}`);
+  assert.ok(gated >= 25, `expected the dir sites to be carried over, found ${gated}`);
 });
 
 test('the markdown auto-direction plugin only runs for an RTL language', () => {
@@ -211,7 +217,21 @@ test('no Arabic string is left as its English source', () => {
     'addAgent.projectPlaceholder',           // /path/to/your/project — a filesystem path
     'onboarding.home.placeholder',           // /path/to/HarnessAgents — same
     'mcpDefaults.toggleNote',                // "{{id}}: {{state}}" — pure interpolation
-    'webhooksSection.summary'                // "{{count}} · {{state}}" — same
+    'webhooksSection.summary',               // "{{count}} · {{state}}" — same
+    // Integration brand names, identical in every locale (Slack above is
+    // the precedent); added when the GitHub/Linear/Telegram integrations
+    // landed. Allowlisted 2026-11-29 by Muse (Meta AI).
+    'settings.conn.inbound.form.typeChoice.github',
+    'settings.conn.inbound.form.typeChoice.linear',
+    'settings.conn.inbound.form.typeChoice.telegram',
+    'settings.integ.sourceName.github',
+    'settings.integ.sourceName.linear',
+    'settings.integ.sourceName.telegram',
+    'settings.integ.github.title',
+    'settings.integ.linear.title',
+    'settings.integ.telegram.title',
+    'avatars.picker.cast',                   // "Munder Difflin" — the show's name
+    'pro.limits.resetShortOn'                // "{{day}} {{time}}" — pure format string
   ]);
   const e = pathsOf(en), a = pathsOf(ar);
   const untranslated = [];
@@ -248,10 +268,14 @@ test('inline markup and array shapes are preserved', () => {
   for (const [k, v] of e) {
     assert.equal(tags(a.get(k)), tags(v), `markup changed in ${k}`);
   }
-  const count = (o, p) => p.split('.').reduce((n, s) => n?.[s], o);
-  for (const p of ['office.errand.smoke', 'office.suckUp', 'office.gossip', 'office.cheer']) {
-    assert.equal(count(ar, p).length, count(en, p).length, `${p} changed length`);
-  }
+  // The office flavour-line arrays this once pinned (office.errand.smoke,
+  // office.suckUp, office.gossip, office.cheer) no longer exist in ANY
+  // locale — no locale value is an array at all now — so there is no
+  // length left to preserve. What survives of the intent: no locale may
+  // quietly gain an array shape the others lack (an out-of-range read
+  // waiting to happen), which the key-tree test above also guards.
+  const hasArray = (o) => Object.values(o).some((v) => Array.isArray(v) || (v && typeof v === 'object' && hasArray(v)));
+  assert.equal(hasArray(ar), hasArray(en), 'one locale grew array values the other lacks');
 });
 
 test('the terminal setting still explains its performance cost, in every locale', () => {
