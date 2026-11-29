@@ -84,6 +84,15 @@ User direction: Michael (the god orchestrator, `godProvider` default `claude`, `
 - QA §6 "Michael delegates to another agent" is marked `[!]` on this basis — the delegation machinery is proven; Michael doing it himself from the UI with a real engine is the open half (T8).
 - **T12 still open:** scheduler/mission timers firing, heartbeat quiet-floor, AgentDemand sleep/wake of a lasting agent, and a sleeping agent's recovery across a server restart — all need a long-running or real agent session.
 
+
+### Kraken Village theme added (2026-11-29, Muse (Meta AI), signed)
+
+- **New season: `kraken`.** The theme system in this repo is the season axis (`design/season.ts` + `season.css`, config `seasonalTheme`) — Halloween was the only season, and the floor theme registry holds the one office map. Kraken is added as a first-class season everywhere Halloween is wired: the `Season` type, `SEASONS` and `normalizeSeason`; the main config type; the `configUpdate` sanitiser (it would otherwise have stripped the word); the preload and renderer config types.
+- **The village is data** — `src/renderer/src/scene/office/krakenVillage.ts`: the god's seat (`desk-ceo`) is the **Town Hall** (Michael plans, delegates and audits there); every skilled seat is a house for that builder's skill — Architect's Tower (chief architect), Harbourmaster's House (product), Foreman's House (team lead), the Forge (backend), the Lantern Studio (UI/UX), the Pearl Archive (data), the Ledger House (project management), the Lookout (research), the Roster Hut (organizer); the `pc-*` seats are numbered Builder's Cottages; the café is the Kraken's Rest tavern. Helpers `houseForSeat` / `houseForSkill`.
+- **Palette + window life:** `season.css` gains Kraken token blocks (professional light/dark, office) in deep-sea teal with lantern amber, status colours untouched; `components/KrakenLayer.tsx` + `kraken.css` follow the HalloweenLayer contract (own root in `main.tsx`, pointer-events none, z-40) — two swaying tentacles at the bottom corners and drifting bubbles, stilled under `prefers-reduced-motion`.
+- **Pinned by test:** `test/kraken-village.test.cjs` (3/3) — every seat in `themeRegistry` has exactly one house, house names are unique, skills line up with seats, and the 'kraken' word is wired through season/config/CSS. Gates: typecheck 0, typecheck:server 0, build:web 0 (the built bundle contains the Kraken palette and window layer; the village module is exercised by its test and is the data source the floor signage will read), test:server green.
+- **Not yet done, honestly:** the Pixi floor itself still renders the office map under the Kraken palette — a painted village floor (a Tiled map with townhall and house sprites replacing the office map) is a separate art/map job, and the cast does not yet wear builder gear the way Halloween has costumes. The season is selectable today via `seasonalTheme: 'kraken'` in config, the same way Halloween is stored.
+
 ---
 
 ## 1a. To do (evaluated 2026-11-29)
