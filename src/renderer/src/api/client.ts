@@ -199,6 +199,24 @@ function installWebBridge(): void {
   if (typeof window === 'undefined') return;
   if ((window as any).cth) return; // Electron preload already installed
 
+  // Location guard. The bridge talks to the app server on this page's own
+  // origin — WebSocket /ws and REST /api are built from window.location —
+  // so where the HTML is opened FROM decides whether the app can work at
+  // all. Opened as a file (file://, e.g. double-clicking dist/web/index.html)
+  // there is no host to talk to, and before this guard the boot simply hung
+  // on the splash screen forever, reconnecting to an empty address. Fail
+  // loudly with the way out instead: the app must be SERVED by its server
+  // (npm run start:web → http://127.0.0.1:3001/), never opened from disk.
+  if (window.location.protocol === 'file:' || !window.location.host) {
+    const hint = document.querySelector('#cth-splash .hint');
+    if (hint) {
+      hint.textContent =
+        'This page can’t reach the app server when it’s opened as a file. Run “npm run start:web” and open http://127.0.0.1:3001/ instead.';
+    }
+    console.error('[web-bridge] Not installing: this origin has no app server (protocol: ' + window.location.protocol + ')');
+    return;
+  }
+
   const ws = new WebSocketBridge();
   const platform = navigator.userAgent.includes('Win')
     ? 'win32'
