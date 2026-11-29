@@ -32,6 +32,15 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
+// config.ts now resolves its file through the host-registered office
+// paths (src/core/paths.ts), not Electron's app.getPath — the web-port
+// host registers its own. Register a throwaway host at the same temp
+// userData before loading config; the electron stub above stays for any
+// transitive import that still asks. Updated 2026-11-29 by Muse
+// (Meta AI).
+const { setOfficePaths } = loadTs('src/core/paths.ts');
+setOfficePaths({ userData: () => userData, bundled: (name) => path.join(userData, name) });
+
 const { ensureHarnessHome, writeConfig, readConfig } = loadTs('src/main/config.ts');
 
 const HOME = os.homedir();

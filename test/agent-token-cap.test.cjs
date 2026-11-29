@@ -20,6 +20,12 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
+// As in config-write-notify.test.cjs: the host now registers office
+// paths (src/core/paths.ts) instead of config.ts asking Electron.
+// Updated 2026-11-29 by Muse (Meta AI).
+const { setOfficePaths } = loadTs('src/core/paths.ts');
+setOfficePaths({ userData: () => userData, bundled: (name) => path.join(userData, name) });
+
 const { readConfig, setAgentTokenCap, writeConfig } = loadTs('src/main/config.ts');
 
 test.after(() => fs.rmSync(userData, { recursive: true, force: true }));

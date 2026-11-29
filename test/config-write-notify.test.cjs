@@ -19,6 +19,15 @@ require.cache[electron] = {
   exports: { app: { getPath: () => userData } }
 };
 
+// config.ts no longer resolves its file through Electron: the host
+// registers office paths (src/core/paths.ts) at start, Electron's answer
+// being just one host's. Register a throwaway host pointing at the same
+// temp userData, so the contract below is exercised unchanged. The
+// electron stub above stays for any transitive import that still asks.
+// Updated 2026-11-29 by Muse (Meta AI).
+const { setOfficePaths } = loadTs('src/core/paths.ts');
+setOfficePaths({ userData: () => userData, bundled: (name) => path.join(userData, name) });
+
 const { writeConfig, readConfig, onConfigWritten, setAgentTokenCap, resetConfig } = loadTs('src/main/config.ts');
 
 test.after(() => fs.rmSync(userData, { recursive: true, force: true }));

@@ -29,6 +29,15 @@ const js = ts.transpileModule(fs.readFileSync(SRC, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }
 }).outputText;
 fs.writeFileSync(path.join(out, 'breaker.js'), js, 'utf8');
+// breaker.ts has since grown a value import of ./tokenUsage (workTokens);
+// transpile it alongside, the way transcript-usage.test.cjs transpiles
+// pricing.ts with transcript.ts. Its own imports are node builtins plus a
+// type-only ./usage, which erases. Added 2026-11-29 by Muse (Meta AI).
+const tokenJs = ts.transpileModule(
+  fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'tokenUsage.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }
+).outputText;
+fs.writeFileSync(path.join(out, 'tokenUsage.js'), tokenJs, 'utf8');
 const { CircuitBreaker } = require(path.join(out, 'breaker.js'));
 
 let failures = 0;
@@ -198,12 +207,17 @@ test('cache writes count toward the agent cap; cache reads do not', () => {
   assert.equal(beat(b2, 'a', writes, true, T0).state.level, 'steering');
 });
 
-test('the floor-wide token budget still counts all kinds (only the per-agent arm changed)', () => {
+test('the removed floor token budget no longer trips (costCapTokens, removed 16 Oct 2026)', () => {
+  // The floor-wide TOKEN budget was removed from the product on 16 Oct
+  // 2026 (see SettingsModal: "the token limits per period are the budget")
+  // — no source file reads costCapTokens any more. This test once asserted
+  // the budget still tripped; it now pins the removal, so the arm cannot
+  // quietly come back. The per-agent cap and the USD cost cap above are
+  // the surviving spend arms. Updated 2026-11-29 by Muse (Meta AI).
   const b = makeBreaker({ costCapTokens: 4_000_000 });
   const s = { ...sample('a', T0, 50_000, 6_884), cacheRead: 4_102_505 };
   const d = beat(b, 'a', s, true, T0);
-  assert.equal(d.state.level, 'steering', `reason: ${d.state.reason}`);
-  assert.ok(d.state.reason.startsWith('token cap: floor total'), d.state.reason);
+  assert.equal(d.state.level, 'healthy', `reason: ${d.state.reason}`);
 });
 
 // ── fix 2: recent distinct tool activity counts as progress ─────────────────

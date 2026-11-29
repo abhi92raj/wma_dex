@@ -52,7 +52,17 @@ test('slack:stop persists slackEnabled:false, so boot does not re-arm', () => {
 });
 
 test('slack:stop still actually stops the running server', () => {
-  assert.ok(/stopSlackServer\(\)/.test(slackStopHandler()), 'slack:stop no longer stops the server');
+  // The stop path was renamed when Slack gained its other ways in: the
+  // handler now calls stopSlackIngestion(), which cancels the retry and
+  // runs stopSlackWays(), which stops the poller, the socket AND the
+  // server (stopSlackServer). Pin the whole chain, not just the old name,
+  // so a rename cannot silently drop the server stop again. Updated
+  // 2026-11-29 by Muse (Meta AI).
+  assert.ok(/stopSlackIngestion\(\)/.test(slackStopHandler()), 'slack:stop no longer stops ingestion');
+  const ingestion = src.indexOf('function stopSlackIngestion()');
+  assert.ok(/stopSlackWays\(\)/.test(src.slice(ingestion, ingestion + 200)), 'stopSlackIngestion no longer stops the ways');
+  const ways = src.indexOf('function stopSlackWays()');
+  assert.ok(/stopSlackServer\(\)/.test(src.slice(ways, ways + 600)), 'stopSlackWays no longer stops the server');
 });
 
 test('the lifecycle teardowns do not clear the flag', () => {

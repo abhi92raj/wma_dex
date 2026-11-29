@@ -45,12 +45,18 @@ test('inferAgentProvider maps the copilot binary (with path/flags) to copilot', 
   assert.strictEqual(ap.inferAgentProvider('/usr/local/bin/copilot --model gpt-5.4'), 'copilot');
 });
 
-test('copilot preset builds the documented non-interactive print-mode shape', () => {
+test('copilot preset builds the documented interactive shape (0.5.3)', () => {
+  // 0.5.3 (founder retest 25 Sep, recorded in the preset): print mode
+  // (`-p -s`) printed nothing until its final answer and then exited, so
+  // the preset drives Copilot INTERACTIVE — the brief rides in via `-i`
+  // and autonomy is --allow-all-tools --no-ask-user (no `-s`: that is
+  // print mode only). This test asserted the old print-mode shape long
+  // after the switch; updated 2026-11-29 by Muse (Meta AI).
   const p = ap.providerPreset('copilot');
   assert.strictEqual(p.defaultCommand, 'copilot', 'default command binary');
-  assert.strictEqual(p.initialPromptFlag, '-p', 'prompt rides in via -p');
-  assert.strictEqual(ap.autoModeFlagForProvider('copilot'), '-s --allow-all-tools --no-ask-user');
-  assert.strictEqual(p.autoFlag, '-s --allow-all-tools --no-ask-user', 'autoFlag mirrors autoModeFlag');
+  assert.strictEqual(p.initialPromptFlag, '-i', 'prompt rides in via -i');
+  assert.strictEqual(ap.autoModeFlagForProvider('copilot'), '--allow-all-tools --no-ask-user');
+  assert.strictEqual(p.autoFlag, '--allow-all-tools --no-ask-user', 'autoFlag mirrors autoModeFlag');
 });
 
 test('copilot passes model + resume through, non-hiveAware, never auto-receives inbox', () => {
