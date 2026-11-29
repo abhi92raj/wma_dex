@@ -1,0 +1,66 @@
+/* Winter decorations of the window (WinterLayer.tsx): falling snow and
+   frosted top corners. The layer ignores the mouse, sits under dialogs
+   (z-index 40, like the other season layers), and every flake is a small
+   soft dot — snow, not confetti. Under prefers-reduced-motion the snow
+   does not fall: a few static flakes rest where they are. */
+
+.cth-wn {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+}
+
+.cth-wn-frost {
+  position: absolute;
+  top: 0;
+  width: 180px;
+  height: 90px;
+  opacity: 0.5;
+  background: radial-gradient(ellipse at top left, var(--cth-season-frost, #FFFFFF) 0%, transparent 70%);
+}
+.cth-wn-frost-left { left: 0; }
+.cth-wn-frost-right { right: 0; transform: scaleX(-1); }
+
+.cth-wn-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 50%;
+  background: var(--cth-season-frost, #FFFFFF);
+  opacity: 0.85;
+  animation: cth-wn-fall linear infinite;
+  will-change: transform;
+}
+@keyframes cth-wn-fall {
+  0% { transform: translate3d(0, -12px, 0); }
+  100% { transform: translate3d(24px, 105vh, 0); }
+}
+/* Flakes spread across the width, in three sizes, at varied pace. */
+.cth-wn-flake-1  { left: 4%;  width: 5px; height: 5px; animation-duration: 13s; animation-delay: -2s; }
+.cth-wn-flake-2  { left: 11%; width: 3px; height: 3px; animation-duration: 17s; animation-delay: -9s; opacity: 0.6; }
+.cth-wn-flake-3  { left: 18%; width: 6px; height: 6px; animation-duration: 15s; animation-delay: -5s; }
+.cth-wn-flake-4  { left: 24%; width: 3px; height: 3px; animation-duration: 19s; animation-delay: -13s; opacity: 0.6; }
+.cth-wn-flake-5  { left: 31%; width: 5px; height: 5px; animation-duration: 14s; animation-delay: -7s; }
+.cth-wn-flake-6  { left: 38%; width: 4px; height: 4px; animation-duration: 16s; animation-delay: -3s; }
+.cth-wn-flake-7  { left: 45%; width: 6px; height: 6px; animation-duration: 12s; animation-delay: -10s; }
+.cth-wn-flake-8  { left: 52%; width: 3px; height: 3px; animation-duration: 18s; animation-delay: -6s; opacity: 0.6; }
+.cth-wn-flake-9  { left: 58%; width: 5px; height: 5px; animation-duration: 15s; animation-delay: -1s; }
+.cth-wn-flake-10 { left: 64%; width: 4px; height: 4px; animation-duration: 17s; animation-delay: -11s; }
+.cth-wn-flake-11 { left: 70%; width: 6px; height: 6px; animation-duration: 13s; animation-delay: -4s; }
+.cth-wn-flake-12 { left: 76%; width: 3px; height: 3px; animation-duration: 19s; animation-delay: -15s; opacity: 0.6; }
+.cth-wn-flake-13 { left: 82%; width: 5px; height: 5px; animation-duration: 14s; animation-delay: -8s; }
+.cth-wn-flake-14 { left: 87%; width: 4px; height: 4px; animation-duration: 16s; animation-delay: -12s; }
+.cth-wn-flake-15 { left: 92%; width: 6px; height: 6px; animation-duration: 12s; animation-delay: -3s; }
+.cth-wn-flake-16 { left: 96%; width: 3px; height: 3px; animation-duration: 18s; animation-delay: -7s; opacity: 0.6; }
+.cth-wn-flake-17 { left: 48%; width: 4px; height: 4px; animation-duration: 20s; animation-delay: -16s; }
+.cth-wn-flake-18 { left: 8%;  width: 4px; height: 4px; animation-duration: 20s; animation-delay: -18s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cth-wn-flake { animation: none; top: auto; }
+  .cth-wn-flake-1 { top: 12%; } .cth-wn-flake-3 { top: 30%; } .cth-wn-flake-5 { top: 8%; }
+  .cth-wn-flake-7 { top: 42%; } .cth-wn-flake-9 { top: 20%; } .cth-wn-flake-11 { top: 55%; }
+  .cth-wn-flake-13 { top: 15%; } .cth-wn-flake-15 { top: 36%; } .cth-wn-flake-17 { top: 64%; }
+  .cth-wn-flake-2, .cth-wn-flake-4, .cth-wn-flake-6, .cth-wn-flake-8, .cth-wn-flake-10,
+  .cth-wn-flake-12, .cth-wn-flake-14, .cth-wn-flake-16, .cth-wn-flake-18 { display: none; }
+}
