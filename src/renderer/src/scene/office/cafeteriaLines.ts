@@ -11,6 +11,8 @@
 
 import type { OfficeCharacterName } from './cast';
 import { relationshipExchange } from './relationships';
+import { SEASON_CHARACTERS } from './seasonCharacters';
+import { seasonAvatarId } from '@shared/avatars';
 
 /** Where an agent is lingering — picks a contextual line pool. */
 export type BreakSpot = 'coffee' | 'vending' | 'snack' | 'table';
@@ -82,6 +84,14 @@ const BY_CHARACTER: Partial<Record<OfficeCharacterName, readonly string[]>> = {
 /** A solo break-room line. Character flavour ~60% of the time, else the line
  *  fits the spot the agent is standing at. `seed` keeps it deterministic per
  *  call site (avoids Math.random, which Pixi/Electron CSP-safe code prefers). */
+// The season folk speak for themselves: their lines (seasonCharacters.ts)
+// join the by-character pool under their `season:<id>` character id, so a
+// Wren or a Boris on the floor sounds like Wren or Boris, not like a
+// generic office worker.
+for (const c of SEASON_CHARACTERS) {
+  BY_CHARACTER[seasonAvatarId(c.id)] = c.lines;
+}
+
 export function pickSoloLine(character: OfficeCharacterName, spot: BreakSpot, seed: number): string {
   const flavour = BY_CHARACTER[character];
   if (flavour && seed % 5 < 3) return pick(flavour, Math.floor(seed / 5));

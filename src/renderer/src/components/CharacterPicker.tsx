@@ -5,6 +5,8 @@ import { useStore } from '@/store/store';
 import { OFFICE_CAST, type OfficeCharacterName } from '@/scene/office/castRoster';
 import { useSeason } from '@/design/season';
 import { personaFor } from '@/scene/office/seasonCast';
+import { charactersForSeason } from '@/scene/office/seasonCharacters';
+import { seasonAvatarId } from '@shared/avatars';
 import type { AccentColorName } from '@/design/tokens';
 import { type CustomAvatar, PRESET_COUNT, customAvatarId, isPresetAvatarId, presetAvatarId } from '@shared/avatars';
 
@@ -57,6 +59,26 @@ export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: ava
           );
         })}
       </Group>
+
+      {charactersForSeason(season).length > 0 && (
+        <Group title={t('avatars.picker.seasonFolk', { defaultValue: 'Theme folk' })}>
+          {charactersForSeason(season).map((c) => {
+            const id = seasonAvatarId(c.id);
+            return (
+              <Tile
+                key={id}
+                {...tileProps}
+                active={value === id}
+                character={id}
+                label={c.name}
+                sub={c.role}
+                title={`${c.role} — ${c.blurb} (${c.traits.join(', ')})`}
+                onClick={() => onPick(id, c.name)}
+              />
+            );
+          })}
+        </Group>
+      )}
 
       {avatars.length > 0 && <Group title={t('avatars.picker.yours')}>
         {avatars.map((a) => {

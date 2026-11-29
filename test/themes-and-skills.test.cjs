@@ -165,3 +165,34 @@ test('the cast varies with the theme: a persona for every member, every season',
   assert.match(picker, /personaFor\(season, c\.name\)/, 'the picker names the persona');
   assert.match(picker, /sub=\{persona\?\.title\}/, 'the persona shows under the name');
 });
+
+test('each theme has its own new characters, with personalities and voices', () => {
+  const folk = loadTs('src/renderer/src/scene/office/seasonCharacters.ts');
+  const shared = loadTs('src/shared/avatars.ts');
+  const seasons = ['halloween', 'kraken', 'winter', 'spring'];
+  const ids = new Set(), names = new Set();
+  for (const season of seasons) {
+    const chars = folk.charactersForSeason(season);
+    assert.ok(chars.length >= 3, `${season} has at least three natives`);
+    for (const c of chars) {
+      assert.ok(!ids.has(c.id) && !names.has(c.name), `${c.name} is a NEW character, not a re-dressed cast member`);
+      ids.add(c.id); names.add(c.name);
+      assert.ok(c.role && c.blurb, `${c.name} has a role and a personality line`);
+      assert.equal(c.traits.length, 3, `${c.name} has three personality traits`);
+      assert.ok(c.lines.length >= 3, `${c.name} speaks in their own voice`);
+      const r = c.recipe;
+      assert.ok(shared.SKINS.includes(r.skin) && shared.HAIR_STYLES.includes(r.hair) && shared.CLOTHS.includes(r.cloth),
+        `${c.name}'s recipe uses the painter's real vocabulary`);
+    }
+  }
+  assert.equal(folk.charactersForSeason('none').length, 0, 'no folk without a theme');
+  assert.equal(folk.seasonCharacterFor('season:wren').name, 'Wren', 'full ids resolve');
+  assert.equal(folk.seasonCharacterFor('wren').name, 'Wren', 'bare ids resolve');
+  // Wired through the app's two character lookups and the picker + café:
+  assert.match(read('src/renderer/src/scene/office/castRoster.ts'), /isSeasonAvatarId\(name\)/, 'castMemberFor resolves season folk');
+  assert.match(read('src/renderer/src/scene/office/portraitArt.ts'), /isSeasonAvatarId\(name\)/, 'resolveRecipe paints season folk');
+  assert.match(read('src/renderer/src/scene/office/cafeteriaLines.ts'), /BY_CHARACTER\[seasonAvatarId\(c\.id\)\] = c\.lines/, 'their lines join the café pool');
+  const picker = read('src/renderer/src/components/CharacterPicker.tsx');
+  assert.match(picker, /charactersForSeason\(season\)/, 'the picker offers the season’s folk');
+  assert.match(picker, /seasonFolk/, 'under their own group');
+});
