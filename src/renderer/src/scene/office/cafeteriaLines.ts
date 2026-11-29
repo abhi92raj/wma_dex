@@ -10,6 +10,7 @@
 // shared GENERIC pool so the floor never feels empty.
 
 import type { OfficeCharacterName } from './cast';
+import { relationshipExchange } from './relationships';
 
 /** Where an agent is lingering — picks a contextual line pool. */
 export type BreakSpot = 'coffee' | 'vending' | 'snack' | 'table';
@@ -230,7 +231,16 @@ const KEYED_EXCHANGES: Partial<Record<OfficeCharacterName, Exchange>> = {
 
 /** A multi-beat exchange for two agents sharing a table. Beats alternate:
  *  index 0 = `speaker`, 1 = the table-mate, 2 = speaker, … */
-export function pickExchange(speaker: OfficeCharacterName, seed: number): Exchange {
+export function pickExchange(speaker: OfficeCharacterName, seed: number, mate?: OfficeCharacterName): Exchange {
+  // When we know WHO is sitting opposite, the relationship speaks first
+  // (relationships.ts): Dwight does not make generic small talk with Jim,
+  // and Jim does not waste a table with Pam on the weather. Three seeds in
+  // five take the bespoke exchange; the rest fall through to the old pools
+  // so the pairs still surprise each other sometimes.
+  if (mate && mate !== speaker && seed % 5 < 3) {
+    const rel = relationshipExchange(speaker, mate, Math.floor(seed / 5));
+    if (rel) return rel;
+  }
   const keyed = KEYED_EXCHANGES[speaker];
   if (keyed && seed % 4 === 0) return keyed;
   return pick(PAIR_POOL, seed);
