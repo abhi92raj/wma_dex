@@ -1,206 +1,78 @@
-<div align="center">
-
-<img src="./docs/media/og-landing.png" alt="Munder Difflin: coolest app to use agents. Run an office of AI agents on subscriptions you already pay for." width="900">
-
-# Munder Difflin
-
-### Coolest app to use agents
-
-Use the subscriptions you already pay for to run an office of AI agents on your own computer.<br>
-Works with Claude, ChatGPT, Grok, Gemini and more. Free and open source.
-
-<p>
-  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <a href="./CHANGELOG.md"><img alt="Version: 0.6.0" src="https://img.shields.io/badge/version-0.6.0-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <img alt="Platform: macOS | Windows | Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-F4F1EA.svg?style=flat-square&labelColor=6E1423">
-  <a href="./CONTRIBUTING.md"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
-  <a href="https://discord.gg/SEDzP5ZPk5"><img alt="Discord" src="https://img.shields.io/badge/Discord-join%20the%20office-F4D35E.svg?style=flat-square&labelColor=6E1423"></a>
+<p align="center">
+  <img src="build/icon.png" alt="Munder Difflin icon" width="170">
 </p>
 
-</div>
+<h1 align="center">Munder Difflin — Web Platform Edition</h1>
 
-<img src="./docs/screenshots/classic/floor.png" alt="The office floor: Michael, the orchestrator, and a team of agents at their desks" width="1240">
+<p align="center"><em>Run an office of AI agents on the subscriptions you already pay for — now as a locally hosted web platform, with the desktop app kept as a fallback.</em></p>
 
-## What it is
-
-Munder Difflin is a desktop app that runs a team of AI agents as an office you can watch. You hire
-agents, give each one a role, a face and a model, and hand them work in plain words: research,
-writing, analysis, planning, support, operations, and code too. They plan it, do it and report back.
-
-- **Your subscriptions.** Each agent runs the real CLI you already use, signed in with your own plan.
-  We do not sell model access.
-- **Your computer.** Agents, memory and tasks are plain files in a folder you choose. Open them,
-  back them up or delete them.
-- **One person to talk to.** Michael, the orchestrator, takes your request and hands each piece to
-  the right agent.
-
-This repository is **Munder Difflin Classic**, MIT licensed. Releases ship as source code: you build
-the app yourself (it takes a few minutes, see [Build from source](#build-from-source)).
-
-## Engines
-
-Twelve engines work side by side in one office, plus any command of your own. Each agent picks its
-own, so one office can mix them.
-
-<p>
-  <a href="https://docs.claude.com/en/docs/claude-code"><kbd>Claude Code</kbd></a>
-  <a href="https://github.com/openai/codex"><kbd>Codex</kbd></a>
-  <a href="https://github.com/google-gemini/gemini-cli"><kbd>Gemini CLI</kbd></a>
-  <a href="https://antigravity.google/docs/cli-overview"><kbd>Antigravity</kbd></a>
-  <a href="https://x.ai/cli"><kbd>Grok</kbd></a>
-  <a href="https://www.kimi.com/code"><kbd>Kimi Code</kbd></a>
-  <a href="https://github.com/QwenLM/qwen-code"><kbd>Qwen</kbd></a>
-  <a href="https://opencode.ai/docs"><kbd>OpenCode</kbd></a>
-  <a href="https://github.com/charmbracelet/crush"><kbd>Crush</kbd></a>
-  <a href="https://pi.dev/docs/latest"><kbd>Pi</kbd></a>
-  <a href="https://docs.github.com/copilot/concepts/agents/about-copilot-cli"><kbd>GitHub Copilot</kbd></a>
-  <a href="https://cursor.com/docs/cli/install"><kbd>Cursor</kbd></a>
-  <kbd>+ any custom command</kbd>
+<p align="center">
+  <img src="https://img.shields.io/badge/license-MIT-F4D35E.svg?style=flat-square&labelColor=6E1423" alt="License: MIT">
+  <img src="https://img.shields.io/badge/version-0.6.0-F4D35E.svg?style=flat-square&labelColor=6E1423" alt="Version 0.6.0">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Web-F4F1EA.svg?style=flat-square&labelColor=6E1423" alt="Platform">
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Electron-desktop-47848F?logo=electron&logoColor=white" alt="Electron">
 </p>
 
-API keys and local models (Ollama, LM Studio, vLLM) go in **Settings → Agents & Models**. A missing CLI
-shows as a card in the agent's terminal: **Install** runs the installer, you sign in inside the app,
-and the agent starts.
+## Overview
 
-## How the office works
+This repository is the **web platform edition** of Munder Difflin: a local-first multi-agent harness that turns the CLI coding agents you already run into an office of AI agents you can watch, hire, brief and manage. You give each agent a role, a face and a model, hand them work in plain words — research, writing, analysis, planning, support, operations and code — and they plan it, do it and report back through **Michael**, the orchestrator, who takes your request and hands each piece to the right agent.
+
+On top of the upstream desktop app, this edition adds a standalone **Node + TypeScript backend** (`src/server/`, REST + WebSocket) and a **browser frontend** (`vite.web.config.ts`), so the office runs as a locally hosted web platform — real terminal (PTY) sessions and provider adapters included — while the Electron desktop app remains available unchanged as a fallback.
+
+- **Your subscriptions.** Each agent runs the real CLI you already use, signed in with your own plan. No model access is sold or brokered.
+- **Your computer.** Agents, memory and tasks are plain files in a folder you choose — open them, back them up or delete them.
+- **One person to talk to.** Michael coordinates the hive: mailbox, blackboard, task ledger and per-agent memory.
+
+## Features
+
+- **Agent office** — hire agents with roles, personas and models; watch them work on a visual office floor
+- **Orchestration by Michael** — plain-language requests decomposed and routed to the right agents
+- **The hive** — shared mailbox, blackboard, task ledger and per-agent memory (see `HIVE.md`)
+- **Twelve engines side by side** — Claude Code, Codex, Gemini CLI, Antigravity, Grok, Kimi Code, Qwen, OpenCode and more, plus any command of your own; one office can mix them
+- **Web platform mode** — Node/TypeScript server (REST + WebSocket), browser UI, real PTY sessions, provider adapters, shared knowledge base and observability
+- **Desktop mode** — the original Electron app, kept as a fallback with no feature loss intended
+- **Local-first & private** — localhost binding, token auth and write-only secrets handling in web mode
+
+## Tech stack
+
+- **Language:** TypeScript (renderer, main process and server tsconfigs)
+- **Desktop:** Electron + electron-vite, electron-builder (macOS / Windows / Linux)
+- **Web edition:** Node server (`src/server/`), Vite web build (`vite.web.config.ts`), WebSocket transport
+- **UI:** React with a Pixi.js office floor
+- **Storage:** plain files + SQLite
+
+## Project layout
 
 ```
-  you ──►  Michael (orchestrator)  ──► assigns · routes · asks you only when it matters
-                    │
-        ┌───────────┼───────────┐
-        ▼           ▼           ▼
-     agent A ◄──► agent B ◄──► agent C      each: a real CLI process + memory + mailbox
-        └───────────┴───────────┘
-   shared hive: memory · mailboxes · task board · event log   (plain files, local git)
+src/               Renderer, main process and server/ (web platform backend)
+build/             App icons and signing/notarisation assets
+docs/              Product and engineering documentation
+hive/              Hive (mailbox / blackboard / ledger) assets
+tools/             Build, validation and release tooling
+test/              Test suites
+BUILD.md           Build-from-source guide
+SPEC.md · DESIGN.md · HIVE.md   Product, design and hive specifications
 ```
 
-1. **Every agent is a real terminal process** (`node-pty`, shown with xterm.js) with its own
-   folder, memory and mailbox, and a character at a desk on the floor.
-2. **Agents talk through the hive**, a local git repository of plain files. An agent writes to its
-   `outbox/`, the app delivers to the recipient's `inbox/`, and only the app commits.
-3. **Michael runs the floor.** He handles routine requests himself and puts anything that needs you
-   (spend, deletions, a change of scope) in **Ask me**.
-4. **Guard rails.** A circuit breaker watches every agent for loops, error storms and runaway spend,
-   and you can set a token cap for each agent.
-
-The full design is in [`HIVE.md`](./HIVE.md), [`SPEC.md`](./SPEC.md) and
-[`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md).
-
-## What's in the box
-
-| | |
-|---|---|
-| <img src="./docs/screenshots/classic/add-agent.png" alt="The Add agent dialog: name, role, engine and model" width="100%"> | <img src="./docs/screenshots/classic/command-center.png" alt="The Command Center with tasks on the board" width="100%"> |
-| **Hire in a few clicks.** Name, role, engine and model, or start from a briefing template. | **Command Center.** The office's task board, next to Michael's terminal, Ask me, triggers, memory and skills. |
-| <img src="./docs/screenshots/classic/settings-engines.png" alt="Settings, Prerequisites: each agent engine and whether it is ready" width="100%"> | |
-| **Settings.** Prerequisites shows each engine and whether it is ready; keys, integrations and MCP servers sit beside it. | |
-
-- **Memory.** Every agent keeps what it learns, and the whole office shares one memory you can search.
-- **Schedules and webhooks.** Triggers start work on their own, on a schedule or when a service calls in.
-- **Slack.** Send work from a thread and the answer comes back in the same thread.
-- **Keys and integrations.** Save a key once in Settings and give it to the agents that need it.
-- **MCP servers and skills.** Add tools to an agent from the catalog or by hand.
-- **Files, editor and git.** Browse and edit each agent's folder, and see its history.
-
-## Build from source
-
-You need:
-
-- macOS 12+, Windows 10/11 or a modern Linux desktop
-- **Node 22** (Node 20 works too; Node 26 cannot run the native rebuild). `nvm use` reads `.nvmrc`.
-- A C/C++ toolchain for `node-pty`: `xcode-select --install` on macOS, Build Tools on Windows
-- At least one engine CLI from the list above, signed in
+## Getting started
 
 ```bash
-git clone https://github.com/HarnessMD/munder-difflin.git
-cd munder-difflin
-nvm use
-npm install        # rebuilds node-pty for Electron
-npm run dev        # starts the app
+npm install
+
+# Desktop app
+npm run dev
+
+# Web platform (server + browser frontend together)
+npm run dev:web
 ```
 
-The first run walks you through setup, then you land on the floor with Michael at his desk.
+Releases of the upstream project ship as source code — see [BUILD.md](BUILD.md) for the full build-from-source walkthrough, and [CHANGELOG.md](CHANGELOG.md) for version history.
 
-To make an app you can keep: `npm run dist` (current OS), or `dist:mac`, `dist:win`, `dist:linux`.
-The result is not signed, so macOS may ask you to right click it and choose **Open**, and Windows may
-ask you to choose **More info**, then **Run anyway**. When a newer release is out, the app tells you;
-pull the new tag and run the same steps.
+## Status
 
-Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
+Based on Munder Difflin **v0.6.0**. The web platform migration is in active development in this repo: backend, web frontend, PTY sessions and validation tooling are in place, with feature parity against the desktop app tracked in the project docs.
 
-## Run in the browser
+## Attribution & licence
 
-The same office can also run in a normal browser, served by a small server on your own computer.
-
-```bash
-npm run build:web     # once, and after pulling new code
-npm run start:web     # then open http://127.0.0.1:3001/
-```
-
-`MD_OPEN=1 npm run start:web` opens the browser for you; `MD_API_PORT=4000` picks another port.
-
-- **This computer only.** The server listens on `127.0.0.1` and refuses other hosts. A session
-  token is set as an `HttpOnly`, `SameSite=Strict` cookie when the page loads (never in a URL);
-  every API and WebSocket call needs it, and other websites' requests are refused by origin.
-  Start with `MD_ROTATE_TOKEN=1` to issue a new token.
-- **Its own office.** Data lives in `~/.munder-difflin` (`MD_DATA_DIR` to change), separate from the
-  desktop app. A hive folder open in the desktop app is refused here, and the reverse, so two apps
-  never run one office.
-- **Same engine.** Agents start through the desktop app's own spawn path, so engines, the
-  missing-CLI card, sign-in, Codex folder approvals, hooks and the hive router behave the same.
-- **Files:** drop, paste and the "+" button upload the file to this computer and attach it by path,
-  the same way the desktop app attaches files.
-- **Read-only in the browser for now:** Slack, webhooks and Telegram (settings and history show;
-  starting or sending runs in the desktop app).
-- **Not in the browser yet:** voice, moving files to the trash, scheduled missions and
-  context-trigger timers, full reset, and the window, updater and login-item controls.
-  Status: [`docs/build/progress.md`](docs/build/progress.md).
-
-Developing the web version: `npm run dev:web` (Vite on :3000 + server on :3001), and the build guide
-in [`BUILD.md`](BUILD.md).
-
-## Contributing
-
-Start with [`CONTRIBUTING.md`](./CONTRIBUTING.md). Keep `npm run typecheck` green and build new UI
-from the tokens in [`DESIGN.md`](./DESIGN.md).
-
-> [!IMPORTANT]
-> **Every pull request shows a before and an after**: screenshots, or a recording when something
-> moves, under `### Before` and `### After` in the PR template. A PR without them does not merge.
-> See [Evidence is mandatory](./CONTRIBUTING.md#evidence-is-mandatory).
-
-Small, self contained work is in
-[`good first issue`](https://github.com/HarnessMD/munder-difflin/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
-Questions, bugs or your own office: [Discord](https://discord.gg/SEDzP5ZPk5). Everyone whose code is
-in Munder Difflin is listed in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
-
-<a href="./CONTRIBUTORS.md">
-  <img src="https://contrib.rocks/image?repo=HarnessMD/munder-difflin" alt="Munder Difflin contributors">
-</a>
-
-## Telemetry
-
-A build sends anonymous usage counts (app opened, agent added, feature used) only when it was built
-with an analytics key. A build from this repository has no key and sends nothing. Never prompts,
-files or agent output. Details in [`TELEMETRY.md`](./TELEMETRY.md).
-
-## Munder Difflin Pro
-
-A paid edition with more, which is not open source, is at [munderdiffl.in](https://munderdiffl.in).
-
-## License
-
-The **source code** is [MIT](./LICENSE). The bundled pixel art is **Modern Interiors - RPG Tileset
-[16X16]** by [LimeZu](https://limezu.itch.io/moderninteriors), used under its Complete Version
-licence, which **requires credit to LimeZu**; it is carved out of the MIT grant in
-[`LICENSE-ASSETS`](./LICENSE-ASSETS). The Office cast is drawn in code (`portraitArt.ts`), not LimeZu
-art. See [`ATTRIBUTION.md`](./src/renderer/src/assets/ATTRIBUTION.md).
-
-*Munder Difflin* is a parody and is not affiliated with NBC's *The Office* or Dunder Mifflin.
-
-## Acknowledgements
-
-- [LimeZu](https://limezu.itch.io/) for the *Modern Interiors* tilesets.
-- [`shahar061/the-office`](https://github.com/shahar061/the-office) for the office tileset and map vendoring.
-- [Pixi.js](https://pixijs.com/), [xterm.js](https://xtermjs.org/), [node-pty](https://github.com/microsoft/node-pty), [electron-vite](https://electron-vite.org/) and [CodeMirror](https://codemirror.net/).
-- *The Office* (US), for Munder Difflin, Inc.
+Munder Difflin was created by **Chaitanya Giri** and is released under the [MIT License](LICENSE) — see the upstream project at [github.com/chaitanyagiri/munder-difflin](https://github.com/chaitanyagiri/munder-difflin). This web platform edition is maintained by **Abhishek Kumar** as a derivative work under the same licence; all upstream attribution remains intact.
