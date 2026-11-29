@@ -44,6 +44,16 @@ export function setSkin(next: Skin): void {
   subscribers.forEach((fn) => fn());
 }
 
+/** Take the skin another window of this office chose, WITHOUT writing it
+ *  back (the skin counterpart of theme.ts's adoptAppTheme; wired by
+ *  design/adoptFromStorage.ts). */
+export function adoptSkin(next: Skin): void {
+  if (next === skin) return;
+  skin = next;
+  apply();
+  subscribers.forEach((fn) => fn());
+}
+
 export function useSkin(): Skin {
   return useSyncExternalStore(
     (fn) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; },

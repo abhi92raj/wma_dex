@@ -19,7 +19,12 @@ import './i18n';
 // dresses the cast from the very first portrait.
 import './design/season';
 import './design/skin';
+import { installStorageAdoption } from './design/adoptFromStorage';
 import { startWindowControls } from './design/windowChrome';
+
+// Detached windows follow the owner's appearance choices (theme, season,
+// skin) through localStorage storage events — see design/adoptFromStorage.ts.
+installStorageAdoption();
 import { WindowDragStrip } from './components/WindowDragStrip';
 
 const favicon = document.createElement('link');

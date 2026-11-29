@@ -68,6 +68,16 @@ export function setSeason(next: Season): void {
   subscribers.forEach((fn) => fn());
 }
 
+/** Take the season another window of this office chose, WITHOUT writing it
+ *  back (the season counterpart of theme.ts's adoptAppTheme; wired by
+ *  design/adoptFromStorage.ts). */
+export function adoptSeason(next: Season): void {
+  if (next === season) return;
+  season = next;
+  apply();
+  subscribers.forEach((fn) => fn());
+}
+
 export function subscribeSeason(fn: () => void): () => void {
   subscribers.add(fn);
   return () => { subscribers.delete(fn); };

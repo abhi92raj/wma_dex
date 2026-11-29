@@ -196,3 +196,27 @@ test('each theme has its own new characters, with personalities and voices', () 
   assert.match(picker, /charactersForSeason\(season\)/, 'the picker offers the season’s folk');
   assert.match(picker, /seasonFolk/, 'under their own group');
 });
+
+test('the defaults are the original office look, and detached windows follow the owner', () => {
+  // The default appearance is the shipped office theme: light mode,
+  // office skin, no season — on every axis.
+  const theme = read('src/renderer/src/design/theme.ts');
+  assert.match(theme, /return 'light';/, 'light is the default mode');
+  const skin = read('src/renderer/src/design/skin.ts');
+  assert.match(skin, /return 'office';/, 'office is the default skin');
+  const season = read('src/renderer/src/design/season.ts');
+  assert.match(season, /DEFAULT_SEASON: Season = 'none'/, 'no season is the default season');
+  const config = read('src/main/config.ts');
+  assert.match(config, /seasonalTheme: 'none'/, 'the stored default is General too');
+  // Cross-window adoption: theme.ts's adoptAppTheme existed for years
+  // with nothing calling it. Every axis now has a no-write-back adopt,
+  // and one storage listener (installed from main.tsx) drives all three.
+  assert.match(theme, /export function adoptAppTheme/, 'theme adopt exists');
+  assert.match(season, /export function adoptSeason/, 'season adopt exists');
+  assert.match(skin, /export function adoptSkin/, 'skin adopt exists');
+  const adoptSeasonBody = season.slice(season.indexOf('export function adoptSeason'), season.indexOf('export function adoptSeason') + 300);
+  assert.ok(!adoptSeasonBody.includes('setItem'), 'adopting never writes storage back');
+  const wire = read('src/renderer/src/design/adoptFromStorage.ts');
+  for (const key of ['cth.theme', 'cth.season.v2', 'cth.skin']) assert.ok(wire.includes(`'${key}'`), `the listener handles ${key}`);
+  assert.match(read('src/renderer/src/main.tsx'), /installStorageAdoption\(\)/, 'main.tsx installs the listener');
+});
