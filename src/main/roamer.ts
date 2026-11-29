@@ -274,8 +274,24 @@ export interface RoamerDeps {
   rng?: Rng;
 }
 
-/** One beat of the roamer. Exported for tests; startRoamer drives it. */
-export async function roamOnce(deps: RoamerDeps, ledger: RoamLedger): Promise<{ kind: 'sent-model' | 'sent-template' | 'skipped'; reason?: string }> {
+export interface RoamOnceResult {
+  kind: 'sent-model' | 'sent-template' | 'skipped';
+  reason?: string;
+  actor?: RoamAgent;
+  target?: RoamAgent;
+  line?: string;
+}
+
+/**
+ * One beat of the roamer. Exported for tests; startRoamer drives it.
+ *
+ * With `opts.test` set this is the DUMMY roam behind Settings' "Test bot"
+ * button: it runs the full path (pair picking, delivery, logging) but
+ * never calls the model and never spends budget — the line is always a
+ * zero-cost template, and the mail is labelled a test — so a person can
+ * watch a roam happen on demand instead of waiting for the random beat.
+ */
+export async function roamOnce(deps: RoamerDeps, ledger: RoamLedger, opts: { test?: boolean } = {}): Promise<RoamOnceResult> {
   const rng = deps.rng ?? Math.random;
   const cfg = deps.readConfig();
   const budget = clampRoamBudget(cfg.roamerDailyTokenBudget);
@@ -291,7 +307,7 @@ export async function roamOnce(deps: RoamerDeps, ledger: RoamLedger): Promise<{ 
   const provider = cfg.godProvider ?? '';
   const args = oneShotArgs(provider, cfg.godModel, prompt);
   const bin = ROAM_BINARIES[provider];
-  if (args && bin && ledger.spentToday() + est <= budget) {
+  if (!opts.test && args && bin && ledger.spentToday() + est <= budget) {
     const home = deps.harnessHome();
     const reply = await (deps.runOneShot ?? runRoamOneShot)(bin, args, home ?? process.cwd());
     if (reply) {
@@ -303,11 +319,42 @@ export async function roamOnce(deps: RoamerDeps, ledger: RoamLedger): Promise<{ 
   const fromModel = line !== null;
   if (!line) line = fallbackRoamLine(pair.actor, pair.target, rng);
   deps.send(
-    { to: pair.target.id, act: 'inform', subject: 'A moment in the office', body: line, requires_reply: false },
+    {
+      to: pair.target.id,
+      act: 'inform',
+      subject: opts.test ? 'Roamer test — dummy run' : 'A moment in the office',
+      body: line,
+      requires_reply: false
+    },
     pair.actor.id
   );
-  deps.appendLog({ kind: 'roamer', from: pair.actor.id, to: pair.target.id, roam: kind, model: fromModel, cost });
-  return { kind: fromModel ? 'sent-model' : 'sent-template' };
+  deps.appendLog({ kind: 'roamer', from: pair.actor.id, to: pair.target.id, roam: kind, model: fromModel, cost, ...(opts.test ? { test: true } : {}) });
+  return { kind: fromModel ? 'sent-model' : 'sent-template', actor: pair.actor, target: pair.target, line };
+}
+
+export interface RoamerTestResult {
+  ok: boolean;
+  actor?: string;
+  target?: string;
+  line?: string;
+  error?: string;
+}
+
+/** The Settings "Test bot" action: one immediate dummy roam (see roamOnce). */
+export function createRoamerTest(deps: RoamerDeps): () => Promise<RoamerTestResult> {
+  return async () => {
+    try {
+      const home = deps.harnessHome();
+      const ledger = new RoamLedger(join(home ?? process.cwd(), 'hive', 'roamer-ledger.json'));
+      const r = await roamOnce(deps, ledger, { test: true });
+      if (r.kind === 'skipped' || !r.actor || !r.target) {
+        return { ok: false, error: 'The roamer needs at least two agents on the floor, with one of them idle. Start another agent and try again.' };
+      }
+      return { ok: true, actor: r.actor.name, target: r.target.name, line: r.line };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : 'The test roam failed.' };
+    }
+  };
 }
 
 /** Start the beat. Returns a stop function; safe to call once per boot. */

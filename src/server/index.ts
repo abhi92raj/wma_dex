@@ -49,6 +49,8 @@ import { analytics } from '../main/analytics';
 import { registerWorkersIpc } from '../main/ipc/workers';
 import { registerHiveIpc } from '../main/ipc/hive';
 import { registerControlIpc } from '../main/ipc/control';
+import { registerRoamerIpc } from '../main/ipc/roamer';
+import { createRoamerTest } from '../main/roamer';
 import { RosterStore } from '../main/roster';
 import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn';
 import { createServerWorkerManager } from './workerManager';
@@ -580,6 +582,16 @@ async function main(): Promise<void> {
     }
   });
   registerControlIpc(ipcRegistry, { host, control });
+  // The Roamer's dummy test roam for Settings (src/main/roamer.ts).
+  registerRoamerIpc(ipcRegistry, {
+    testRoam: createRoamerTest({
+      registry: () => hive.registry(),
+      send: (partial, from) => { hive.send(partial, from); },
+      appendLog: (entry) => hive.appendLog(entry),
+      readConfig: () => host.readConfig(),
+      harnessHome: () => host.readConfig().harnessHome ?? null
+    })
+  });
   registerWebOnlyIpc(ipcRegistry);
   // Slack/webhooks/Telegram/trigger history: honest read-only stand-ins until that code is shared.
   registerInboundStandIns(ipcRegistry, { onTriggerHistoryChanged: () => ws.broadcastArgs('triggerHistory:updated', []) });

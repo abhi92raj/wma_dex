@@ -70,6 +70,8 @@ import { registerPtyIpc } from './ipc/pty';
 import { registerWorkersIpc } from './ipc/workers';
 import { registerHiveIpc } from './ipc/hive';
 import { registerControlIpc } from './ipc/control';
+import { registerRoamerIpc } from './ipc/roamer';
+import { createRoamerTest } from './roamer';
 import { registerFilesIpc } from './ipc/files';
 import { registerConfigIpc } from './ipc/config';
 import { applyConfigUpdate } from './configUpdate';
@@ -5190,6 +5192,17 @@ registerControlIpc(ipcMain, {
     control.steer(agentId, text);
     analytics.trackMessageSent('steer');
   }
+});
+
+// The Roamer's dummy test roam for Settings (src/main/roamer.ts).
+registerRoamerIpc(ipcMain, {
+  testRoam: createRoamerTest({
+    registry: () => hive.registry(),
+    send: (partial, from) => { hive.send(partial, from); },
+    appendLog: (entry) => hive.appendLog(entry),
+    readConfig: () => readConfig(),
+    harnessHome: () => readConfig().harnessHome ?? null
+  })
 });
 
 // workers:history moved to registerWorkersIpc.
