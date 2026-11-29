@@ -72,3 +72,77 @@
 :root[data-cth-season='halloween'][data-cth-skin='office'][data-cth-theme='dark'] {
   --cth-season-bat: #9A7AC6;
 }
+
+/* ── SEASON: Kraken (design/season.ts, added 2026-11-29, Muse (Meta AI)) ──
+   The harbour village under the Kraken: deep-sea teal and sea-glass grounds,
+   lantern amber for the warm notes. Keyed on data-cth-season='kraken' like
+   Halloween is on its own word. Token VALUES only — layout never changes,
+   and status colours never change: a season must not change what a dot
+   means. The village itself (Town Hall + a house per builder skill) is data
+   in scene/office/krakenVillage.ts; the window tentacles are KrakenLayer. */
+:root[data-cth-season='kraken'][data-cth-skin='professional']:not([data-cth-theme='dark']) {
+  --cth-cream-50:  #EDF5F0;
+  --cth-cream-200: #DDEAE2;
+  --cth-paper-200: #F4FAF6;
+  --cth-ink-300:   #C4D8CE;
+  --cth-ink-100:   #DDEAE2;
+  --cth-accent: #0E7C86;
+  --cth-accent-hover: #12979F;
+  --cth-accent-ink: #F2FBF7;
+  --cth-accent-text: #0B5A63;
+  --cth-accent-soft: #D5EEE7;
+  --cth-accent-line: #93C6BB;
+  --cth-surface-active: #E2F2EA;
+  --cth-season-glow: rgba(14, 124, 134, 0.45);
+  --cth-season-ink: #07333A;
+  --cth-season-deep: #0B5A63;
+  --cth-season-tentacle: #0E7C86;
+  --cth-season-tentacle-hi: #39B5A8;
+  --cth-season-tentacle-sh: #084C54;
+  --cth-season-foam: #EAF7F2;
+  --cth-season-lantern: #FFC65C;
+}
+:root[data-cth-season='kraken'][data-cth-skin='professional'][data-cth-theme='dark'] {
+  --cth-cream-50:  #07181C;
+  --cth-cream-100: #0A2126;
+  --cth-cream-200: #0E2C33;
+  --cth-cream-300: #123740;
+  --cth-paper-100: #0A2126;
+  --cth-paper-200: #0C262C;
+  --cth-ink-300:   #17424B;
+  --cth-ink-100:   #12313A;
+  --cth-accent: #35C4B5;
+  --cth-accent-hover: #5BD8C8;
+  --cth-accent-ink: #04222A;
+  --cth-accent-text: #7FE7D8;
+  --cth-accent-soft: #0F3038;
+  --cth-accent-line: #1D5A5E;
+  --cth-surface-active: #0E2A30;
+  --cth-season-glow: rgba(53, 196, 181, 0.5);
+  --cth-season-ink: #DFF7F0;
+  --cth-season-deep: #2AA79B;
+  --cth-season-tentacle: #35C4B5;
+  --cth-season-tentacle-hi: #7FE7D8;
+  --cth-season-tentacle-sh: #0B3A40;
+  --cth-season-foam: #DFF7F0;
+  --cth-season-lantern: #FFC65C;
+}
+:root[data-cth-season='kraken'][data-cth-skin='office'] {
+  --cth-season-glow: rgba(14, 124, 134, 0.45);
+  --cth-season-ink: #07333A;
+  --cth-season-deep: #0B5A63;
+  --cth-season-tentacle: #0E7C86;
+  --cth-season-tentacle-hi: #39B5A8;
+  --cth-season-tentacle-sh: #084C54;
+  --cth-season-foam: #EAF7F2;
+  --cth-season-lantern: #FFC65C;
+}
+:root[data-cth-season='kraken'][data-cth-skin='office'][data-cth-theme='dark'] {
+  --cth-season-glow: rgba(53, 196, 181, 0.5);
+  --cth-season-ink: #DFF7F0;
+  --cth-season-deep: #2AA79B;
+  --cth-season-tentacle: #35C4B5;
+  --cth-season-tentacle-hi: #7FE7D8;
+  --cth-season-tentacle-sh: #0B3A40;
+  --cth-season-foam: #DFF7F0;
+}

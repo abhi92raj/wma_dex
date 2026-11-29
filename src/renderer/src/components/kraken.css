@@ -1,0 +1,70 @@
+/* Kraken decorations of the window (KrakenLayer.tsx): two tentacles rising
+   from the bottom corners and a few bubbles. The whole layer ignores the
+   mouse, sits under dialogs (z-index 40, same as the Halloween layer), and
+   keeps to the bottom corners. Loops are long and mostly quiet: a tentacle
+   sways gently the whole time (it is alive, not an event), and a bubble
+   string rises for a few seconds in every half minute or so. */
+
+.cth-kr {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+}
+
+/* ── tentacles ────────────────────────────────────────────────────────── */
+.cth-kr-tentacle {
+  position: absolute;
+  bottom: -14px;
+  will-change: transform;
+}
+.cth-kr-tentacle-left {
+  left: 10px;
+  transform-origin: 40% 100%;
+  animation: cth-kr-sway 9s ease-in-out infinite;
+}
+.cth-kr-tentacle-right {
+  right: 10px;
+  transform: scaleX(-1);
+  transform-origin: 60% 100%;
+  animation: cth-kr-sway-r 11s ease-in-out infinite;
+}
+@keyframes cth-kr-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2.5deg); }
+}
+@keyframes cth-kr-sway-r {
+  0%, 100% { transform: scaleX(-1) rotate(-2.5deg); }
+  50% { transform: scaleX(-1) rotate(2deg); }
+}
+
+/* ── bubbles ──────────────────────────────────────────────────────────── */
+.cth-kr-bubbles { position: absolute; inset: auto 0 0 0; height: 60vh; }
+.cth-kr-bubble {
+  position: absolute;
+  bottom: -16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cth-season-tentacle-hi, #39B5A8);
+  background: var(--cth-season-foam, #EAF7F2);
+  opacity: 0;
+  animation: cth-kr-rise 34s linear infinite;
+  will-change: transform, opacity;
+}
+.cth-kr-bubble-1 { left: 7%;  width: 9px;  height: 9px;  animation-delay: 2s; }
+.cth-kr-bubble-2 { left: 11%; width: 6px;  height: 6px;  animation-delay: 9s;  animation-duration: 38s; }
+.cth-kr-bubble-3 { right: 8%; width: 8px;  height: 8px;  animation-delay: 17s; animation-duration: 31s; }
+.cth-kr-bubble-4 { right: 13%; width: 5px;  height: 5px;  animation-delay: 24s; animation-duration: 40s; }
+@keyframes cth-kr-rise {
+  0%   { transform: translate(0, 0); opacity: 0; }
+  3%   { opacity: 0.55; }
+  12%  { transform: translate(10px, -55vh); opacity: 0; }
+  100% { transform: translate(10px, -55vh); opacity: 0; }
+}
+
+/* A person who asks for stillness gets still water: tentacles rest at the
+   corners, no bubbles rise. */
+@media (prefers-reduced-motion: reduce) {
+  .cth-kr-tentacle { animation: none; }
+  .cth-kr-bubble { display: none; }
+}
