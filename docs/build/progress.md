@@ -765,3 +765,140 @@ Still standing, unchanged: en.json + hive.ts need a push channel
 without the size limit; floor decor for Kraken/Winter/Spring and the
 painted Kraken floor map remain the open theme work; T3/T13/T14 await
 the user's decisions; Windows/browser by-hand items unchanged.
+
+## All-940 test sweep — 2026-11-29, Muse (Meta AI)
+
+User's word: "patching all the other issues so that all 940 can pass, and
+wherever you can take decision take it on my behalf." Baseline at start:
+859/940 passing, 79 failing, all inside the 97-entry baseline file. Every
+failure was classified: a documented, deliberate product change (dated /
+founder / field-finding notes in source) meant the TEST moved; an
+undocumented break of a pinned contract meant the SOURCE was fixed.
+
+### Fixed in source (real bugs / regressions)
+- breaker.ts: the per-agent token-cap reason again names the total
+  (`… (${total} total)`), as the pinned wording requires.
+- modelCatalog.json (baked) had drifted from docs/model-catalog.json
+  (remote): whole providers empty in the baked copy (opencode, crush, pi,
+  copilot) and newer models missing across codex/grok/kimi/qwen/cursor/
+  antigravity. Synced baked ← remote; fresh installs no longer show
+  empty pickers until first refresh.
+- ar.json: `integrations.hub.in.noEvents` had dropped its second {{app}}
+  interpolation. Restored (one-line delta, verified against the pristine
+  tree before pushing).
+- CodexFoldersSection.tsx + limits/LimitsChip.tsx: three `dir="auto"`
+  sites were ungated for RTL (a real regression in post-PR components);
+  now gated on useRtl like every other site.
+- ReleaseDrop.tsx: a doc comment spelled the literal sandbox attribute
+  and tripped the "exactly one sandbox" pin; reworded.
+- index.html (renderer): CSP font-src had grown an unjustified `data:`
+  (fonts ship as files in both builds; the built bundle contains zero
+  data:font URIs). Restored to 'self' only.
+- docs/hires/validator.js + spec/hire.schema.json: the published gallery
+  copies had missed 8 MCP catalog ids (terraform, playwright,
+  chrome-devtools, github, dbhub, mcp-toolbox-databases, brave-search,
+  firecrawl). Synced from src/shared/mcpCatalog.ts; the schema enum is
+  now exactly the runtime catalog in order, and the gallery validator
+  keeps the 4 retired ids accepted, matching the runtime's
+  resolve-or-drop semantics.
+
+### Tests updated to documented current behaviour (one line each)
+- breaker: floor-wide costCapTokens budget was removed product-wide
+  16 Oct 2026; the test now pins its absence.
+- transcript-usage: readAgentUsage reads only the session's own file
+  (documented measured optimisation); fixtures now give each session
+  its own file, all totals unchanged.
+- agent-provider / worker-launch: Copilot is interactive since 0.5.3
+  (-i, --allow-all-tools --no-ask-user, founder retest); opencode gained
+  --auto deliberately; the stance rule keys on the flag's leading token.
+- slack-stop-persist: the stop chain now runs handler → stopSlackIngestion
+  → stopSlackWays → stopSlackServer; pinned whole.
+- config-write-notify / agent-token-cap / harness-home /
+  harness-home-tilde: config resolves via host-registered office paths
+  (src/core/paths.ts); tests register a throwaway host first.
+- update-state / update-badge-acknowledgement / update-applied /
+  release-notes: releases are source-only now; the model, the badge
+  hook (updateBadgeState.ts), the retired download log lines and the
+  release-body notes source are pinned as they stand.
+- settings-one-save: API keys are staged draft tasks by design; Free
+  Flow is removed entirely; section chrome lives in the settings kit
+  (classicChrome.ts); Slack/webhooks sections followed into
+  ConnectionsSection.tsx / InboundIntegrations.tsx.
+- arabic-ui: 11 legitimately-identical Arabic strings allowlisted
+  (brand names, the "Munder Difflin" proper noun, one pure format
+  string); the array-shape block now asserts locale parity since en
+  carries no array values any more; the gated-dir floor rose 17 → 25.
+- model-catalog / model-catalog-remote / provider-config: fixtures and
+  provider lists track the synced catalog; the remote-overlay tests now
+  pin the documented MERGE semantics (remote leads, unmentioned baked
+  models kept — the 24 Sep incident rule), not replace.
+- hive-task-mutation / task-ledger: the ledger re-keys cards to
+  canonical ids with the caller's id as alias; patch/delete resolve by
+  alias. AskMeTab answers via askMeActions → hiveAnswerQuestion.
+- telemetry-funnel / worktree-deps / slack-timeout /
+  hive-generated-docs: source checks followed the web-port extraction
+  (index.ts → src/core/spawnAgent.ts, src/core/slackFiles.ts,
+  src/main/office/startOffice.ts).
+- telemetry-message-count: the composer enqueue gained { person: true };
+  the count still sits at the composer's own submit.
+- terminal-link-activation: URL opening factored into openTerminalUrl
+  (the file's one openExternal caller); the gate check follows it.
+- terminal-automation: the draft-expiry design was deliberately
+  reversed (a draft holds delivery at any age; phantom drafts are
+  settled by the empty line); pickers still expire at 30 min.
+- hive-nudge / hive-windows-prompt / hive-pi-bootstrap: the 0.5.6 wake
+  prints the messages themselves and the app files them (wakeFiling);
+  the Stop-hook drain is gone; prompts no longer spell the inbox or
+  memory.md absolutely. Tests pin the wake's closing lists (wakeIds
+  round-trip), the wake's native-separator file naming, and the paths
+  the prompt does give.
+- mine-ignore-sync: the duplicated ignore list was deduplicated into
+  src/shared/hiveRepo.ts (AGENT_IGNORE_LINES); the test pins the single
+  home and that neither writer regrew a copy.
+- hire-import: the Command Center cap handler is the last helper before
+  the component's return; the slice follows.
+- provider-automation: Grok's compact drops trailing focus text —
+  field finding F5 (Grok 1.0.70) overruled its own docs.
+- engine-availability: the repro inverted — grok/antigravity/qwen have
+  installers now, classify installs-on-first-run and never block.
+- compact-latch: the trigger decision moved to the pure
+  shared/contextTriggerDecide.ts; Gate #109-2 lives there with a fourth
+  condition (no delivery while a question is open).
+- command-name-validation: the POSIX resolver walks PATH folders
+  itself; the name is never interpolated into a shell command any more.
+- codex-remote: resumes stay local by design (a remote resume refuses
+  its permission flags; codex resume --help, 0.164.0) — --remote is
+  stripped from resume argv, still prepended to fresh invocations.
+- auto-mode-sandbox: the project cwd leads the sandbox allowWrite list
+  since #449 (leaving it out broke git/builds with EPERM).
+- worker-wake-stall: the open-turn rule (15 min) excuses a worker whose
+  turn was open when the mail landed; the pre-mail-hook case is now
+  asserted past that window, where the stall rule applies again.
+- pi-bridge: the breaker ladder climbs on NEW evidence only (0.5.6);
+  the constraining case now adds a ninth identical call before the
+  second tick.
+
+### Baseline
+Full suite after the sweep: **942/944 pass, 0 failing** (the suite grew
+by 4 tests as rewritten cases split). test:baseline: OK, no new
+failures. baseline-failures.txt pruned 97 → 18 entries: exactly the 79
+names failing at sweep start were removed (each fixed and verified
+above); the 18 kept are the ones already passing on Linux before the
+sweep — mostly symlink cases that pass here for environment reasons
+(Windows Developer Mode still gates them there) plus the previous
+batch's five. They stay listed until a Windows run confirms them.
+Gates: typecheck 0, typecheck:server 0, test:server 0, build:web 0
+(the tightened font-src is in the built dist/web/index.html).
+Not browser- or Windows-verified: this sandbox is Linux, as before.
+
+### The local-only backlog is closed
+The dedicated `github push-files` command (privsep file reads, not
+--arguments-json) has no 128 KB ceiling, and it carried all three files
+that were stuck local-only: ar.json above (4e7a6ee), and with it the two
+older items — src/main/hive.ts with the monotonic stamp() fix
+(22eac657; read back from GitHub, `lastStampMs` present, and the delta
+against the pristine tree is exactly the stamp change) and en.json
+(eb3fc40; content-identical — the Skills keys had already been reverted
+out of it in the previous batch, the modal's inline English defaults
+being the shipped mechanism, so nothing was outstanding there).
+Nothing from this sweep remains unpushed.
