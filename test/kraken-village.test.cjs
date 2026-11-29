@@ -63,3 +63,12 @@ test("the 'kraken' season word is wired through the axis, config and CSS", () =>
   const layer = read('src/renderer/src/components/KrakenLayer.tsx');
   assert.match(layer, /season !== 'kraken'/, 'the window layer renders for kraken only');
 });
+
+test('every theme is reachable from Settings, General', () => {
+  const modal = read('src/renderer/src/components/SettingsModal.tsx');
+  for (const word of ["'none'", "'halloween'", "'kraken'"]) {
+    assert.ok(modal.includes(`pickSeason(${word})`), `Settings offers ${word}`);
+  }
+  assert.match(modal, /seasonalTheme: next/, 'the pick stages seasonalTheme for Save');
+  assert.match(modal, /Kraken Village/, 'the Kraken theme is named for people, not just code');
+});
