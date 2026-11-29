@@ -13,6 +13,7 @@ import { type AccentColorName } from '@/design/tokens';
 import type { HireManifest } from '@shared/hire';
 import { hireQueueProgress } from '@shared/hireQueue';
 import { MCP_CATALOG } from '@shared/mcpCatalog';
+import { SKILL_CATALOG, capabilitiesForSkills } from '@shared/skillCatalog';
 import { lastSegment } from '@shared/pathName';
 import {
   OSS_LOCAL_PICKS,
@@ -120,14 +121,16 @@ Repos, tools, style, or constraints to respect:
 // The Add Agent form has 11+ fields, so it's grouped into sections the user jumps
 // between via a left sidebar index (one section shown at a time). Engine carries
 // Command (it's the spawn command assembled from provider+model+flags); Workspace
-// clusters Folder + Git isolation + Resume (all "where/how it runs"). Capabilities
-// isn't a field here — it rides an imported hire manifest (the pinned banner).
-type SectionKey = 'identity' | 'workspace' | 'engine' | 'briefing';
-const SECTIONS: { key: SectionKey; labelKey: string; hintKey: string }[] = [
+// clusters Folder + Git isolation + Resume (all "where/how it runs"). Skills is
+// the pickable face of capabilities (shared/skillCatalog.ts): picked skills
+// merge their tags with any an imported hire manifest carries (pinned banner).
+type SectionKey = 'identity' | 'workspace' | 'engine' | 'briefing' | 'skills';
+const SECTIONS: { key: SectionKey; labelKey: string; hintKey: string; labelDefault?: string; hintDefault?: string }[] = [
   { key: 'identity',  labelKey: 'addAgent.sections.identity.label',  hintKey: 'addAgent.sections.identity.hint' },
   { key: 'workspace', labelKey: 'addAgent.sections.workspace.label', hintKey: 'addAgent.sections.workspace.hint' },
   { key: 'engine',    labelKey: 'addAgent.sections.engine.label',    hintKey: 'addAgent.sections.engine.hint' },
-  { key: 'briefing',  labelKey: 'addAgent.sections.briefing.label',  hintKey: 'addAgent.sections.briefing.hint' }
+  { key: 'briefing',  labelKey: 'addAgent.sections.briefing.label',  hintKey: 'addAgent.sections.briefing.hint' },
+  { key: 'skills',    labelKey: 'addAgent.sections.skills.label',    hintKey: 'addAgent.sections.skills.hint', labelDefault: 'Skills', hintDefault: 'predefined · pick any' }
 ];
 
 function basename(path: string): string {
@@ -278,6 +281,10 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
   const heldCard = useCodexCard(held?.ptyId);
   // Which config section the left sidebar index is showing.
   const [section, setSection] = useState<SectionKey>('identity');
+  /** Predefined skills picked for this agent (shared/skillCatalog.ts ids). */
+  const [pickedSkills, setPickedSkills] = useState<string[]>([]);
+  const toggleSkill = (id: string): void =>
+    setPickedSkills((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   // "Generate a hire with AI" helper — reveals a copy-paste prompt (item 7).
   const [showHirePrompt, setShowHirePrompt] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
@@ -475,8 +482,12 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
         provider,
         cwd,
         role: description.trim() || undefined,
-        // A hire manifest may carry validated capability tags (routing hints).
-        capabilities: hireMeta?.capabilities
+        // Capability tags (routing hints): a hire manifest's validated tags
+        // first, then the tags of any predefined skills picked in Skills.
+        capabilities: (() => {
+          const caps = capabilitiesForSkills(pickedSkills, hireMeta?.capabilities ?? []);
+          return caps.length > 0 ? caps : undefined;
+        })()
       }
     });
     if (!spawnRes.ok) {
@@ -691,8 +702,9 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
 
             {/* sidebar index + the active section's fields */}
             <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-              {/* LEFT — section index. Capabilities isn't a nav item: it isn't a
-                  user field, it rides the imported hire manifest (banner above). */}
+              {/* LEFT — section index. Skills IS a nav item now: predefined
+                  skills are picked here; a hire manifest's own capability
+                  tags (banner above) merge with the picked skills' tags. */}
               <nav style={{ width: 168, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {SECTIONS.map((s, i) => {
                   const active = section === s.key;
@@ -715,10 +727,10 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         display: 'flex', alignItems: 'baseline', gap: 6
                       }}>
                         <span style={{ color: active ? 'var(--cth-ink-900)' : 'var(--cth-ink-500)' }}>{i + 1}</span>
-                        {tr(s.labelKey)}
+                        {tr(s.labelKey, s.labelDefault ?? s.labelKey)}
                       </span>
                       <span style={{ fontFamily: 'var(--cth-font-ui)', fontSize: 11, color: 'var(--cth-ink-500)' }}>
-                        {tr(s.hintKey)}
+                        {tr(s.hintKey, s.hintDefault ?? s.hintKey)}
                       </span>
                     </button>
                   );
@@ -1070,6 +1082,43 @@ export function AddAgentModal({ onClose, config, onConfigChange }: AddAgentModal
                         }
                         style={{ ...inputStyle, fontFamily: 'var(--cth-font-mono)' }}
                       />
+                    </Row>
+                  </>
+                )}
+
+                {section === 'skills' && (
+                  <>
+                    <Row label={tr('addAgent.skillsPick', 'Predefined skills')}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {SKILL_CATALOG.map((skill) => {
+                          const on = pickedSkills.includes(skill.id);
+                          return (
+                            <button
+                              key={skill.id}
+                              aria-pressed={on}
+                              onClick={() => toggleSkill(skill.id)}
+                              title={`${skill.blurb}${skill.house ? ` — ${skill.house}` : ''}`}
+                              style={{
+                                padding: '3px 8px 1px', textAlign: 'left',
+                                background: on ? 'var(--cth-mint-light, #d0f0e0)' : 'var(--cth-cream-100)',
+                                boxShadow: `inset 0 0 0 1px ${on ? 'var(--cth-mint-700, #1f7a4d)' : 'var(--cth-ink-100)'}`,
+                                fontFamily: 'var(--cth-font-ui)', fontSize: 12,
+                                color: 'var(--cth-ink-900)', cursor: 'pointer', border: 'none'
+                              }}
+                            >
+                              {on ? '✓ ' : ''}{skill.label}
+                              {skill.house ? <span style={{ color: 'var(--cth-ink-500)' }}> · {skill.house}</span> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </Row>
+                    <Row label={tr('addAgent.skillsGrants', 'Grants capabilities')}>
+                      <span style={{ fontSize: 12, color: 'var(--cth-ink-700)' }}>
+                        {pickedSkills.length === 0
+                          ? tr('addAgent.skillsNone', 'No skills picked — the agent gets no capability tags (a hire manifest’s tags still apply).')
+                          : capabilitiesForSkills(pickedSkills, hireMeta?.capabilities ?? []).join(' · ')}
+                      </span>
                     </Row>
                   </>
                 )}
