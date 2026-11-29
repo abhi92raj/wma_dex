@@ -51,7 +51,7 @@ Full detail and per-item marks: `qa-checklist.md` §0, §1, §16 and its sign-of
 | Live §1 security checks (bundle) | Health 200 no token; config 401 no/wrong token; text/plain POST 415; evil Origin 403; evil Host 403; `MD_API_HOST=0.0.0.0` refuses to start; `.api-token`/`.secret-key` mode 600; config body carries only `has…` flags |
 | Live §16 packaging checks (bundle) | One port UI+API, no CORS headers; deep link 200; traversal 404 no leak; SIGINT clean stop, no orphans |
 
-Linux-only build note: `node-pty` ships no Linux prebuild, so it was compiled from source here; on Windows the shipped prebuild is used. This run partially covers **T5** (fresh-clone rehearsal — done on Linux from the ZIP, Windows clone rehearsal still open) and **T7** (steps 0–2 automated parts; the by-hand browser parts are still open). QA checklist now stands at 25 `[x]` + 2 `[!]` of 156, all from this signed run.
+Linux-only build note: `node-pty` ships no Linux prebuild, so it was compiled from source here; on Windows the shipped prebuild is used. This run partially covers **T5** (fresh-clone rehearsal — done on Linux from the ZIP, Windows clone rehearsal still open) and **T7** (steps 0–2 automated parts; the by-hand browser parts are still open). QA checklist now stands at 25 `[x]` + 3 `[!]` of 156, all from this signed run.
 
 
 ### Build — trace mode (2026-11-29, Muse (Meta AI), signed)
@@ -76,6 +76,13 @@ User direction: Michael (the god orchestrator, `godProvider` default `claude`, `
 
 - **T12 (partial): server restart recovery of state — proven live.** Onboarding completed over WS RPC (`config:ensureHome` + `config:update`), a hive task added, then the production server was SIGKILLed mid-work and restarted on the same data dir: config came back with `onboardingComplete: true` and the same harness home, the hive task survived (harness re-keyed it `MRH-1`, writer alias preserved), and the office engine auto-started (`/api/office/status` running). QA §2 "Restart server, reload page" is marked `[!]` — the page half still needs a real browser. Still open in T12: scheduler timers firing, heartbeat quiet-floor, agent sleep/wake and sleeping-agent recovery — all need a live agent process.
 - **T7 browser parts cannot run in the Linux sandbox:** the only Chromium available here is the Hatch CVM payload (`/opt/meta-chromium`), which refuses to start outside its runtime ("WebGL domain policy is required"), and a cloud browser cannot reach the sandbox's localhost. The by-hand browser items therefore stay open for the user's machine, same bucket as T4/T5/T8. Everything provable without a browser is now done: §0 gates, §1 security (complete bar LAN), §16 packaging, trace mode, upload cap, restart recovery.
+
+
+### Orchestration lifecycle proven live with a fake CLI (2026-11-29, Muse (Meta AI), signed)
+
+- **T12 (second part): the god → worker delegation loop works end to end on the web server.** On a throwaway hive with a fake CLI (`fakecli`, a shell script) on PATH: a spawn-request JSON filed in the hive's god queue (`hive/spawn-requests/`) was consumed within one tick (1.5 s) and archived to `.done`; the worker registered as `worker-qa-orch-1` (name "Fake Worker", role temp); its process started with the full harness system prompt and an isolated worktree (one worktree retry logged on the way); the objective was delivered to the worker's inbox as a message from `god` with the [TEMP JOB] framing and done-reporting instructions; `workers:list` showed it live with job, model, age and idle time; `workers:stop` ended the process and archived the worker in the registry. Provider note: with no provider named in the request, the launch fell back to the god provider (claude) for args/model — recorded here so nobody mistakes the fake CLI's run for a Claude session; it never contacted any model.
+- QA §6 "Michael delegates to another agent" is marked `[!]` on this basis — the delegation machinery is proven; Michael doing it himself from the UI with a real engine is the open half (T8).
+- **T12 still open:** scheduler/mission timers firing, heartbeat quiet-floor, AgentDemand sleep/wake of a lasting agent, and a sleeping agent's recovery across a server restart — all need a long-running or real agent session.
 
 ---
 
