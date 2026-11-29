@@ -143,3 +143,25 @@ test('winter and spring are complete seasons, behaviours included', () => {
   assert.match(upd, /'winter'/, 'config sanitiser accepts winter');
   assert.match(upd, /'spring'/, 'config sanitiser accepts spring');
 });
+
+test('the cast varies with the theme: a persona for every member, every season', () => {
+  const cast = loadTs('src/renderer/src/scene/office/seasonCast.ts');
+  const costumes = read('src/renderer/src/scene/office/costumes.ts');
+  const castNames = [...costumes.matchAll(/^  (\w+): '(?:[a-z-]+)',$/gm)].map((m) => m[1]);
+  for (const season of ['halloween', 'kraken', 'winter', 'spring']) {
+    for (const name of castNames) {
+      const p = cast.personaFor(season, name);
+      assert.ok(p && p.title && p.note, `${name} has a ${season} persona`);
+    }
+  }
+  assert.equal(cast.personaFor('none', 'michael'), null, 'the plain cast has no personas');
+  // Personas agree with the dress/gear the portraits wear:
+  const gear = loadTs('src/renderer/src/scene/office/krakenGear.ts');
+  assert.match(cast.personaFor('kraken', 'michael').title, /Harbourmaster/, 'Michael is the harbourmaster');
+  assert.equal(gear.CAST_GEAR.michael, 'harbourmaster');
+  assert.match(cast.personaFor('halloween', 'dwight').title, /Scarecrow/, 'Dwight is the scarecrow he dresses as');
+  assert.match(cast.personaFor('spring', 'creed').title, /Scarecrow/, 'Creed is promoted to spring scarecrow');
+  const picker = read('src/renderer/src/components/CharacterPicker.tsx');
+  assert.match(picker, /personaFor\(season, c\.name\)/, 'the picker names the persona');
+  assert.match(picker, /sub=\{persona\?\.title\}/, 'the persona shows under the name');
+});

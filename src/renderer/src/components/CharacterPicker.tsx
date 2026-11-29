@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { SpritePortrait } from './SpritePortrait';
 import { useStore } from '@/store/store';
 import { OFFICE_CAST, type OfficeCharacterName } from '@/scene/office/castRoster';
+import { useSeason } from '@/design/season';
+import { personaFor } from '@/scene/office/seasonCast';
 import type { AccentColorName } from '@/design/tokens';
 import { type CustomAvatar, PRESET_COUNT, customAvatarId, isPresetAvatarId, presetAvatarId } from '@shared/avatars';
 
@@ -26,6 +28,7 @@ export interface CharacterPickerProps {
  */
 export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: avatarsProp }: CharacterPickerProps) {
   const { t } = useTranslation();
+  const season = useSeason();
   const storeAvatars = useStore((s) => s.avatars);
   const avatars = avatarsProp ?? storeAvatars;
   const [presetsOpen, setPresetsOpen] = useState(() => isPresetAvatarId(value));
@@ -35,17 +38,24 @@ export function CharacterPicker({ value, onPick, accent, scale = 2, avatars: ava
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <Group title={t('avatars.picker.cast')}>
-        {OFFICE_CAST.map((c) => (
-          <Tile
-            key={c.name}
-            {...tileProps}
-            active={value === c.name}
-            character={c.name}
-            label={c.displayName}
-            title={c.blurb}
-            onClick={() => onPick(c.name, c.displayName)}
-          />
-        ))}
+        {OFFICE_CAST.map((c) => {
+          // Under a season the cast varies with the theme (seasonCast.ts):
+          // the portrait already wears it; the tile also names it — the
+          // persona as a sub-line, its flavour as the tooltip.
+          const persona = personaFor(season, c.name);
+          return (
+            <Tile
+              key={c.name}
+              {...tileProps}
+              active={value === c.name}
+              character={c.name}
+              label={c.displayName}
+              sub={persona?.title}
+              title={persona ? `${persona.title} — ${persona.note}` : c.blurb}
+              onClick={() => onPick(c.name, c.displayName)}
+            />
+          );
+        })}
       </Group>
 
       {avatars.length > 0 && <Group title={t('avatars.picker.yours')}>
@@ -119,13 +129,15 @@ interface TileProps {
   scale: number;
   character: OfficeCharacterName;
   label: string;
+  /** A smaller second line under the label — the season persona, when one applies. */
+  sub?: string;
   title: string;
   onClick: () => void;
 }
 
 /** One selectable sprite. The markup and the tokens are the ones the two
  *  modals used for the cast, so the cast looks exactly as it did. */
-function Tile({ active, accent, scale, character, label, title, onClick }: TileProps) {
+function Tile({ active, accent, scale, character, label, sub, title, onClick }: TileProps) {
   const boxW = Math.round(18 * scale) + 8, boxH = Math.round(28 * scale);
   return (
     <button
@@ -147,6 +159,12 @@ function Tile({ active, accent, scale, character, label, title, onClick }: TileP
         fontSize: scale >= 2 ? 11 : 10, color: 'var(--cth-ink-700)', maxWidth: boxW + 4,
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
       }}>{label}</span>
+      {sub && (
+        <span style={{
+          fontSize: 9, color: 'var(--cth-ink-500)', maxWidth: boxW + 4,
+          overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap'
+        }}>{sub}</span>
+      )}
     </button>
   );
 }
