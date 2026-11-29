@@ -16,21 +16,69 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 4 | Shared IPC contract | Mostly done | All gates green; server tests 58/58 | Shared by both apps: everything except the Slack/webhook/Telegram/trigger-history group (22), which has honest read-only stand-ins on the server, and `voice:terminal` / `hive:textSearch` (no handler in the desktop app either — upstream). Porting the inbound group means moving ~1,000 lines of desktop Slack/webhook state together (needs a desktop runtime check, B-ENV-4). |
 | 5 | Browser replacements | Done (verified) | Headless Edge: picker, upload bytes, clean console | Folder picker, uploads (drop/paste/"+" via drop:saveFile + base64 wire), openExternal, notifications, honest answers for login item/close/sleep/voice, reveal, trash refused. Left (cosmetic): hiding desktop-only buttons in web mode. |
 | 6 | Orchestration / observability | Done (verified) | `orchestration.test.cjs` 5/5, restart test | Real task card (6.1), approvals enforced via Ask me (6.2, D6), observability persisted + scrubbed (6.3). |
-| 7 | Packaging and docs | Done for the web app | `server-static` 6/6; headless Edge on `start:web` | `npm run start:web` serves UI + API on one port, cookie auth. Not done: 7.1 dual-ABI native modules (B-ENV-4) — the desktop app still cannot launch from this checkout without a rebuild. |
+| 7 | Packaging and docs | In progress | `server-static` 6/6; headless Edge on `start:web` | Done: 7.3 one-port serving + cookie auth, 7.4 `start:web` (via tsx, D20), 7.5 README, 7.6 static tests. 7.1 native modules fixed in code (D23, uncommitted), Electron GUI launch unverified. 7.2 `build:server` script added (D24, uncommitted), not run or wired into `start:web`. Fresh-clone rehearsal not done. |
 
 Status values: Not started · In progress · Done (reported) · Done (verified) · Blocked.
 "Verified" means the exit gate **and** the matching QA checklist sections passed and were recorded.
+**No step is fully "Done (verified)" yet:** the QA checklist has 0 of 156 items recorded.
 
-### Gate results — 2026-11-28 (after environment fixes)
+### Gate results — 2026-11-29 (with the uncommitted step 7.1/7.2 changes)
 
 | Gate | Result |
 |---|---|
 | `npm run typecheck` (node + web) | Pass |
 | `npm run typecheck:server` | Pass |
-| `npm run test:baseline` | Pass — 803/911, 97 known failures, 0 new |
-| `npm run test:server` | Pass — 17/17 |
+| `npm run test:baseline` | Pass — 814/922, 97 known failures, 0 new |
+| `npm run test:server` | Pass — 58/58 |
 | `npm run build` (Electron) | Pass |
 | `npm run build:web` | Pass |
+| `npm run build:server` | Pass — `out/server/index.cjs` 1.4 MB; boots on a temp `MD_DATA_DIR` (`MD_NO_GOD=1`, port 3399), `/api/health` 200 `{"ok":true,"version":"0.6.0"}` |
+
+---
+
+## 1a. To do (evaluated 2026-11-29)
+
+Work top to bottom. **You** = needs the user; **Agent** = an LLM session can do it.
+
+### Now — finish and commit the open step 7 work
+
+| # | Task | Who | Done when |
+|---|---|---|---|
+| ~~T1~~ | ~~Run `build:web` + `build:server`; bundle boots~~ | Done 2026-11-29 | See gate table |
+| ~~T2~~ | ~~Commit the step 7.1/7.2 work~~ | Done 2026-11-29 | — |
+| T3 | Decide whether `start:web` switches from tsx to the bundle (`node out/server/index.cjs`, per step 7.4) or stays on tsx (D20). If it switches: update `tools/start-web.cjs`, README, and `server-static` test | **You** decide, Agent implements | Decision recorded; README matches |
+| T4 | Electron GUI launch with a **throwaway profile** (`--user-data-dir` to a temp folder, temp hive), never the installed office | Agent, with **your** OK | Window opens, terminal spawns, SQLite loads; then close B-ENV-4 |
+| T5 | Fresh-clone rehearsal (step 7.6): clone to a temp folder → `npm install` (as in `01-setup-and-gates.md` §2) → `build:web` → `build:server` → `start:web`; record each step | Agent | App works end to end in the browser from the fresh clone |
+| T6 | After T4 + T5 pass: relax the "never run a plain `npm install`" rule in `CLAUDE.md` and §2a above to match the selective postinstall. Until then the old rule stands | Agent, with **your** OK (CLAUDE.md is a rules file) | Rule text matches what was proven |
+
+### Next — verification nobody has recorded yet
+
+| # | Task | Who | Done when |
+|---|---|---|---|
+| T7 | Hand-check steps 0–2 (`02-verify-steps-0-2.md`): security by hand, terminal `dir` + refresh keeps scrollback | Agent (headless Edge) or **You** | QA §1, §5 marked |
+| T8 | Manual browser check 3.6 / onboarding with a real engine. It starts Michael on your Claude subscription, so it needs your OK. A fake CLI covers most of it without that | **You** OK, or Agent with a fake CLI | QA §2, §6 marked |
+| T9 | Full QA pass: `qa-checklist.md` has **0 / 156** items marked. Fill the test-run record and mark each item `[x]`/`[!]` | Agent + **You** | Every section marked; failures filed in §3 |
+| T10 | QA §15 desktop regression (needs T4) | Agent, with **your** OK | §15 all `[x]` |
+| T11 | QA §16 packaging and §17 cross-browser (Chrome + Edge) | Agent / **You** | §16, §17 marked |
+| T12 | Live checks that so far are only typechecked: scheduler timers (missions, context triggers), heartbeat quiet-floor, agent sleep/wake, server restart recovery of a sleeping agent | Agent (fake CLI, throwaway hive) | Each observed once; noted in handoff |
+
+### Open decisions and remaining features
+
+| # | Task | Who | Notes |
+|---|---|---|---|
+| T13 | **D22**: port Slack / webhooks / Telegram / trigger history (22 channels, ~1,000 lines of desktop state) or keep the read-only stand-ins | **You** decide | If ported: needs T4 first so the desktop side can be verified |
+| T14 | Remaining unported channels: `app:resetAll` (refused in browser), `voice:terminal` and `hive:textSearch` (no handler upstream either) | **You** decide | Leave as-is unless you want reset in the browser |
+| T15 | Step 5 cosmetic: hide desktop-only buttons/menus in web mode (window chrome, login item, sleep, graphics, updates, app menu) | Agent | They return honest `{ok:false}` today; just hide them |
+| T16 | Worker parity gaps: desktop's integration reports and preserved-worktree GC aren't mirrored on the server | Agent | Depends partly on T13 |
+
+### Environment (you)
+
+| # | Task | Notes |
+|---|---|---|
+| T17 | Move the repo out of OneDrive (B-ENV-3, §2b) | Avoids `EPERM` locks during installs |
+| T18 | Optional: turn on Windows Developer Mode (B-ENV-5) | Lets 13 symlink tests run |
+
+**Project is done when** (BUILD.md §6): T1–T11 pass, every step in §1 is "Done (verified)".
 
 ---
 
@@ -41,7 +89,7 @@ Status values: Not started · In progress · Done (reported) · Done (verified) 
 | B-ENV-1 | `git` not installed | **Fixed** 2026-11-28 | Git for Windows 2.56.1 installed (winget). Repo initialised on `main`; baseline commit `1aafb95`. Local repo identity set (not global). |
 | B-ENV-2 | `electron` devDependency missing | **Fixed** 2026-11-28 | Installed with `npm install --ignore-scripts --allow-git=all` and a one-off HTTPS rewrite for `@electron/node-gyp` (see §2a). Electron binary downloaded. All typechecks and `npm run build` pass. |
 | B-ENV-3 | Repo lives under OneDrive | **Open — user** | OneDrive locked files during install (`EPERM` on `node_modules/.tsx-*`). Move to e.g. `C:\dev\munder-difflin` (see §2b), or exclude the folder from sync. |
-| B-ENV-4 | One `node_modules`, two native ABIs | **Open — known** | `node-pty` is built for plain Node (ABI 137), so the web server works but `npm run dev` (Electron) would fail to load it. `better-sqlite3` has no compiled binary at all (server uses the `node:sqlite` fallback; Electron dev would fail). Running the normal `postinstall` (`electron-rebuild -f`) flips `node-pty` to Electron's ABI and **breaks the web server**. Proper fix is plan step 7.3. Until then: don't run plain `npm install`; see §2a. |
+| B-ENV-4 | One `node_modules`, two native ABIs | **Mostly fixed** 2026-11-29 (uncommitted) — GUI launch unverified | Measured: Node 24.19 = ABI 137, Electron 32.3.3 = ABI 128. `node-pty` 1.1.0 ships a Node-API prebuild that spawned `cmd.exe` under both runtimes. `postinstall` now rebuilds **only** `better-sqlite3` for Electron (`electron-rebuild -f -w better-sqlite3`); the web server keeps `node:sqlite` (D3). `electron-builder.yml` `npmRebuild: false` (D23). **Still open:** an Electron GUI launch with a throwaway profile, and a fresh-clone plain `npm install` proving both apps still work. Until then keep the safe install in §2a. |
 | B-ENV-5 | Symlink tests need permission | Open — optional | 13 unit tests fail with `EPERM: symlink`. Turning on Windows **Developer Mode** (Settings → System → For developers) lets them run. Not required for the port. |
 
 ### 2a. Installing packages safely
@@ -59,9 +107,9 @@ npm install --ignore-scripts --no-audit --no-fund --allow-git=all          # or:
 - **Always add packages with `--save-dev`/`--save`.** Packages installed without saving are
   pruned by the next install (this happened to `tsx` and `concurrently`; now declared).
 - For an offline install that must skip scripts, run `npm run postinstall` afterward to prepare the Electron SQLite binding.
-- To launch the Electron app for testing you need `npx electron-rebuild -f -w node-pty,better-sqlite3`,
-  which breaks the web server until `npm rebuild node-pty` is run again. Use a separate test
-  profile — not the user's installed office.
+- Don't run `electron-rebuild` on `node-pty` or `npm rebuild node-pty`: its shared Node-API prebuild
+  already works in both runtimes, and a rebuild could pin it to one ABI. Launch Electron for testing
+  only with a separate test profile, not the user's installed office.
 
 ### 2b. Moving the repo out of OneDrive (user)
 
@@ -125,6 +173,8 @@ failure, the script lists it; run `npm run test:baseline:update` and note it in 
 | D20 | 2026-11-28 | Production web app runs the server through tsx (no bundle); served on one port; token only in an HttpOnly SameSite=Strict cookie | Simplest reliable path for a from-source local app | Agent |
 | D21 | 2026-11-28 | Browser uploads go through the existing `drop:saveFile` (moved to `src/main/ipc/uploads.ts`); renderer resolves files with `filesToAttachments` (path if any, else save bytes). RPC wire carries `Uint8Array` as base64 | One upload path for both apps; also rescues macOS no-path drops on the desktop | Agent |
 | D22 | 2026-11-28 | Slack/webhooks/Telegram/trigger history: read-only stand-ins on the server, not a port — for now | Faithful port = ~1,000 lines of desktop state moved together, unverifiable at runtime here (B-ENV-4) | Agent — **user to decide** whether to do the port |
+| D23 | 2026-11-29 | Step 7.1: selective native setup instead of side-by-side binaries. `postinstall` rebuilds only `better-sqlite3`; `node-pty` stays on its Node-API prebuild; `electron-builder` `npmRebuild: false` | Measured: `node-pty` prebuild loads in both runtimes, so a dual-directory loader isn't needed | Agent (uncommitted; Electron GUI launch still to verify) |
+| D24 | 2026-11-29 | `esbuild` added as a devDependency for `npm run build:server` (`tools/build-server.cjs` → `out/server/index.cjs`, version injected via `__MD_APP_VERSION__`) | Plan step 7.2. Not yet used by `start:web`, which still runs through tsx (D20) | Agent (uncommitted) |
 
 ---
 
@@ -150,6 +200,19 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-29 — status evaluation + to-do list (docs only)
+Done:        Evaluated done vs pending; added §1a To do (T1–T18). Updated step 7 status (In progress),
+             B-ENV-4 (mostly fixed, GUI launch unverified), §2a rebuild advice, decisions D23 (selective
+             native setup) and D24 (esbuild for `build:server`). Fixed garbled dashes in
+             `step-7-packaging.md` and `01-setup-and-gates.md`. BUILD.md §3 synced.
+Verified:    With the staged step 7 changes: typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (814/922,
+             0 new) | test:server ✓ 58/58 | build ✓.
+             Then T1: build:web ✓ | build:server ✓ (bundle boots, health 200). T2: committed.
+Not verified:Electron GUI launch, fresh clone.
+Next:        T3 (your call: start:web on tsx or the bundle), then T4/T5.
+Watch out:   `CLAUDE.md` still says never run a plain `npm install`; the step 7 docs now say the opposite.
+             Keep the old rule until T4 + T5 prove the new setup (T6).
 
 ### 2026-11-29 — isolated worker lifecycle check
 Done:        Exercised the browser worker queue with local Node fake CLIs in the throwaway hive. A worker

@@ -66,7 +66,7 @@ git status                                   # should be clean
 npm run typecheck:server; npm run test:server # should pass from the new location
 ```
 
-Move `node_modules` and `.tools` too (don't exclude them) ? reinstalling reruns the selective native
+Move `node_modules` and `.tools` too (don't exclude them) — reinstalling reruns the selective native
 setup. If robocopy reports locked files, pause OneDrive sync and run it again.
 
 ---

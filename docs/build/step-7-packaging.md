@@ -15,7 +15,7 @@
 
 ---
 
-## 7.1 Native modules ? one checkout, two runtimes (done; measured selective setup)
+## 7.1 Native modules — one checkout, two runtimes (done; measured selective setup)
 
 The modules do not need parallel copies. Measurements on Windows x64: Node 24.19.0 has module ABI
 137; Electron 32.3.3 embeds Node 20.18.1 (ABI 128, N-API 9). `node-pty` 1.1.0 ships a Node-API

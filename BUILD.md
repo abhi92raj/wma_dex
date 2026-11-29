@@ -87,8 +87,10 @@ docs/build/
 | 4 | Shared IPC contract (12 sub-tasks, one per session) | `step-4-shared-ipc.md` | Mostly done (Slack/webhooks group read-only in browser) | Step 3 |
 | 5 | Browser replacements | `step-5-browser-replacements.md` | Done | Step 4 |
 | 6 | Orchestration + observability | `step-6-orchestration-observability.md` | Done | — |
-| 7 | Packaging + docs | `step-7-packaging.md` | Web app done (`npm run start:web`); 7.1 dual-ABI left | — |
-| QA | Full QA pass | `docs/build/qa-checklist.md` | — | After each step + before release |
+| 7 | Packaging + docs | `step-7-packaging.md` | In progress: `start:web` works; 7.1 fixed in code (Electron GUI launch unverified); 7.2 `build:server` added, not run; fresh-clone rehearsal left | — |
+| QA | Full QA pass | `docs/build/qa-checklist.md` | **0 / 156 recorded** | After each step + before release |
+
+The live to-do list is in [`docs/build/progress.md` §1a](docs/build/progress.md#1a-to-do-evaluated-2026-11-29).
 
 **One step (or sub-step) per LLM session.** Small, finished pieces beat one huge half-done change.
 
