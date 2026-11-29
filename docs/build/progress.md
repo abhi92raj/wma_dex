@@ -1095,3 +1095,41 @@ NOT covered (standing sandbox limits, unchanged): Electron GUI,
 real-browser rendering of the new UI, live sessions on the user's real
 CLI logins, Windows behaviour, and the previously recorded remainders
 (T12/T16 items, in-office floor decor for the newer seasons).
+
+### Default = the original office theme, proven + cross-window adoption fixed — Muse (Meta AI), 2026-11-29
+
+At the user's word ("defaulted to the default office theme that was
+there and in case if there are any other issues try fixing it"):
+
+DEFAULTS verified on every axis — the fresh-install look is the
+original office theme: light mode (theme.ts falls back to 'light'),
+office skin (skin.ts falls back to 'office', "the shipped look"), and
+no season (season.ts DEFAULT_SEASON 'none' since 0.5.8; config
+DEFAULTS seasonalTheme 'none' after the QC fix).
+
+PERSISTENCE proven live (qc-theme.mjs, production server, throwaway
+data dir, 9/9 PASS): fresh config reads seasonalTheme 'none'; picking
+Kraken Village over the real config:update WS path sticks; an invalid
+season ('disco') is sanitised back to 'none'; Winter + roamerEnabled
+survive a SIGKILL restart; returning to General sticks. So a pick
+neither silently reverts nor fails to save — and the default neither
+creeps nor sticks wrongly.
+
+OTHER ISSUE FOUND + FIXED: cross-window appearance adoption was dead
+code. theme.ts has carried adoptAppTheme for the detached IDE window
+("follows its owner through the storage event") but nothing ever
+called it — no storage listener existed anywhere, for any axis. Added
+adoptSeason (season.ts) and adoptSkin (skin.ts) in the same
+no-write-back shape, and design/adoptFromStorage.ts: one storage
+listener for 'cth.theme' / 'cth.season.v2' / 'cth.skin', installed
+from main.tsx, which every window loads. A detached window now follows
+the owner's mode, season and skin; adopters never write back, so no
+loops. Pinned in themes-and-skills.test.cjs (defaults on all axes +
+adoption wiring + no-write-back).
+
+Verification: typecheck 0; themes-and-skills + kraken-village 12/12;
+build:web 0 with the listener in the bundle; full suite 945/947 pass,
+0 failing, 18 in baseline — "OK: no new failures" (suite +1 for the
+new test). Not browser-verified from the sandbox: the two-window
+adoption wants a by-hand check with a detached window on the user's
+machine.
