@@ -12,6 +12,7 @@ import { useIntegrityIssues } from './integrityIssues';
 import { GraphicsSetting } from './GraphicsSetting';
 import { isWebHost } from '@/api/hostKind';
 import { normalizeSeason, type Season } from '@/design/season';
+import { setSkin, useSkin, type Skin } from '@/design/skin';
 import { CodexFoldersSection } from './CodexFoldersSection';
 import { CodexMemorySwitches } from './settings/CodexMemorySwitches';
 import { ResponseStyleSection } from './ResponseStyleSection';
@@ -199,6 +200,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   // Kraken Village. Staged like everything else here; picking what is
   // already on disk stages nothing (season.ts: only a person's own choice
   // is stored). App.tsx mirrors the saved value into the live season.
+  const skin = useSkin();
   const storedSeason: Season = normalizeSeason(config.seasonalTheme);
   const [seasonPick, setSeasonPick] = useState<Season>(storedSeason);
   const pickSeason = (next: Season): void => {
@@ -713,6 +715,23 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               <PixelButton variant={seasonPick === 'none' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('none')}>General</PixelButton>
                               <PixelButton variant={seasonPick === 'halloween' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('halloween')}>Halloween</PixelButton>
                               <PixelButton variant={seasonPick === 'kraken' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('kraken')}>Kraken Village</PixelButton>
+                            </div>
+                          </div>
+                          {/* Skin: the other theme axis — the warm Office
+                              palette or the clean Professional one
+                              (design/skin.ts + professional.css). A local
+                              choice like light/dark, so it applies at once
+                              rather than staging for Save. */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>Skin</span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                The palette underneath the theme: the warm pixel Office look, or the clean Professional one.
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                              <PixelButton variant={skin === 'office' ? 'primary' : 'secondary'} size="sm" onClick={() => setSkin('office' as Skin)}>Office</PixelButton>
+                              <PixelButton variant={skin === 'professional' ? 'primary' : 'secondary'} size="sm" onClick={() => setSkin('professional' as Skin)}>Professional</PixelButton>
                             </div>
                           </div>
                           {/* Graphics: Auto, GPU or CPU only, from the next start. */}
