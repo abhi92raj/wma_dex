@@ -7,6 +7,12 @@
  * writes nothing when the pick equals what is on disk), so a stored 'halloween'
  * is a person's own choice and stays on.
  *
+ * 'kraken' (2026-11-29, Muse (Meta AI) for the founder) dresses the floor
+ * as a harbour village under the Kraken: the god's desk is the Town Hall and
+ * every builder's seat is a house for their skill — the map of houses lives
+ * in scene/office/krakenVillage.ts, the palette in season.css, and the
+ * window decorations in components/KrakenLayer.tsx.
+ *
  * What reads it:
  *   - tokens.css keys its accents on `:root[data-cth-season='halloween']`;
  *   - portraitArt.ts dresses every character in a costume (costumes.ts);
@@ -19,8 +25,8 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type Season = 'halloween' | 'none';
-export const SEASONS: readonly Season[] = ['halloween', 'none'];
+export type Season = 'halloween' | 'kraken' | 'none';
+export const SEASONS: readonly Season[] = ['halloween', 'kraken', 'none'];
 export const DEFAULT_SEASON: Season = 'none';
 
 /** The boot cache's key. A new name in 0.5.8: the old one holds 'halloween' for
@@ -29,7 +35,7 @@ const LS_KEY = 'cth.season.v2';
 
 /** Any stored or config value to a Season; unknown and missing mean the default. */
 export function normalizeSeason(v: unknown): Season {
-  return v === 'none' || v === 'halloween' ? v : DEFAULT_SEASON;
+  return v === 'none' || v === 'halloween' || v === 'kraken' ? v : DEFAULT_SEASON;
 }
 
 function load(): Season {
