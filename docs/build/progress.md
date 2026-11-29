@@ -662,3 +662,41 @@ its own cast.
 Still open from the theme thread: in-office Pixi floor decor exists only
 for Halloween (SeasonDecor/seasonPlan) — Kraken/Winter/Spring floor props
 and the painted Kraken village floor map remain the next decor job.
+
+## Theme-native characters — 2026-11-29 (Muse (Meta AI), 2026-11-29)
+
+Each theme now has its own NEW people — not the cast re-dressed — each
+with a face, a personality and a voice:
+
+- **A fourth character kind, `season:<id>`** (src/shared/avatars.ts:
+  SEASON_PREFIX, SeasonAvatarId, isSeasonAvatarId, seasonAvatarId),
+  resolved by the same two lookups as built-ins/customs/presets:
+  castRoster.castMemberFor (name, accent from recipe, role + personality
+  as blurb) and portraitArt.resolveRecipe (their recipe). The closed
+  built-in cast is untouched, so the pinned cast art is unchanged.
+- **src/renderer/src/scene/office/seasonCharacters.ts** — 12 natives,
+  3 per season, each { role, 3 traits, personality one-liner, 3 café
+  lines in their own voice, a recipe in the painter's real vocabulary }:
+  Kraken — Wren, Cartographer of the Reefs (precise, dreamy, cryptic);
+  Old Tam, Ferryman ret. (blunt, tall tales); Pell, Keeper of the Tide
+  Bells (cheerful, superstitious, punctual). Winter — Holly, Keeper of
+  the Hearth (feeds everyone, not a request); Niko, Postman on Skis
+  (unstoppable); Boris, the Ice Fisher (one word a day, always right).
+  Spring — Flora, Seed Librarian (greets plants by Latin name); Moss,
+  the Hedge-trimmer (gruff, secret poet); June, the May Queen (radiant,
+  counts the votes herself). Halloween — Salem, the Night Watchman
+  (files ghosts under miscellaneous); Morgana, the Potion Brewer
+  (theatrical, lab-grade); Patch, the Pumpkin Carver (jolly,
+  competitive).
+- **Voices wired**: cafeteriaLines merges their lines into BY_CHARACTER
+  under their season id, so a folk agent on the floor chats in character.
+- **Picker**: CharacterPicker shows a "Theme folk" group while a season
+  is active — portrait, name, role under it, personality as tooltip;
+  picking one assigns `season:<id>` exactly as customs assign
+  `custom:<id>`. Their recipes are their theme clothes, so the cast's
+  costume/gear/dress overlays leave them alone by design.
+- Verified: themes-and-skills 7/7 (new test pins ≥3 NEW natives per
+  season — ids/names disjoint from the cast — valid recipe vocabulary,
+  both resolver wirings, café merge, picker group); kraken-village 4/4;
+  typecheck 0; build:web 0 with the folk confirmed in the bundle. Not
+  browser-verified from the sandbox (standing limit).
