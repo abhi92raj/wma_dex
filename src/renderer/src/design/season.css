@@ -146,3 +146,134 @@
   --cth-season-tentacle-sh: #0B3A40;
   --cth-season-foam: #DFF7F0;
 }
+
+/* ── SEASON: Winter (design/season.ts, added 2026-11-29, Muse (Meta AI)) ──
+   The office under frost: blue-white grounds, a cold steel-blue accent and
+   one warm note (candle amber) so the cold never reads as dead. Same rules
+   as every season: values only, layout never changes, status colours never
+   change. Snow falls in WinterLayer.tsx; the cast dresses in
+   scene/office/seasonDress.ts. */
+:root[data-cth-season='winter'][data-cth-skin='professional']:not([data-cth-theme='dark']) {
+  --cth-cream-50:  #F2F6FA;
+  --cth-cream-200: #E2EBF3;
+  --cth-paper-200: #F8FBFD;
+  --cth-ink-300:   #C3D3E2;
+  --cth-ink-100:   #E2EBF3;
+  --cth-accent: #2E6DA4;
+  --cth-accent-hover: #3D84C2;
+  --cth-accent-ink: #F4FAFF;
+  --cth-accent-text: #1D4E79;
+  --cth-accent-soft: #DCEBF7;
+  --cth-accent-line: #9CC0DC;
+  --cth-surface-active: #E6F0F8;
+  --cth-season-glow: rgba(46, 109, 164, 0.4);
+  --cth-season-ink: #10293F;
+  --cth-season-deep: #1D4E79;
+  --cth-season-frost: #FFFFFF;
+  --cth-season-ice: #B9D9EE;
+  --cth-season-candle: #FFB84D;
+}
+:root[data-cth-season='winter'][data-cth-skin='professional'][data-cth-theme='dark'] {
+  --cth-cream-50:  #0A141F;
+  --cth-cream-100: #0E1D2C;
+  --cth-cream-200: #122638;
+  --cth-cream-300: #183046;
+  --cth-paper-100: #0E1D2C;
+  --cth-paper-200: #10222F;
+  --cth-ink-300:   #1D3D57;
+  --cth-ink-100:   #16303F;
+  --cth-accent: #6FB3E8;
+  --cth-accent-hover: #93C8F2;
+  --cth-accent-ink: #081826;
+  --cth-accent-text: #A9D4F7;
+  --cth-accent-soft: #12293D;
+  --cth-accent-line: #26506F;
+  --cth-surface-active: #102636;
+  --cth-season-glow: rgba(111, 179, 232, 0.45);
+  --cth-season-ink: #E4F2FD;
+  --cth-season-deep: #4E93C9;
+  --cth-season-frost: #EAF6FF;
+  --cth-season-ice: #3D6E99;
+  --cth-season-candle: #FFB84D;
+}
+:root[data-cth-season='winter'][data-cth-skin='office'] {
+  --cth-season-glow: rgba(46, 109, 164, 0.4);
+  --cth-season-ink: #10293F;
+  --cth-season-deep: #1D4E79;
+  --cth-season-frost: #FFFFFF;
+  --cth-season-ice: #B9D9EE;
+  --cth-season-candle: #FFB84D;
+}
+:root[data-cth-season='winter'][data-cth-skin='office'][data-cth-theme='dark'] {
+  --cth-season-glow: rgba(111, 179, 232, 0.45);
+  --cth-season-ink: #E4F2FD;
+  --cth-season-deep: #4E93C9;
+  --cth-season-frost: #EAF6FF;
+  --cth-season-ice: #3D6E99;
+  --cth-season-candle: #FFB84D;
+}
+
+/* ── SEASON: Spring (design/season.ts, added 2026-11-29, Muse (Meta AI)) ──
+   The office in first leaf: pale green grounds, a fresh leaf accent and
+   blossom pink for the soft notes. Same rules as every season: values
+   only, layout never changes, status colours never change. Petals drift
+   in SpringLayer.tsx; the cast dresses in scene/office/seasonDress.ts. */
+:root[data-cth-season='spring'][data-cth-skin='professional']:not([data-cth-theme='dark']) {
+  --cth-cream-50:  #F3F8EE;
+  --cth-cream-200: #E4EFDB;
+  --cth-paper-200: #FAFCF5;
+  --cth-ink-300:   #CBDCC0;
+  --cth-ink-100:   #E4EFDB;
+  --cth-accent: #4C9A3F;
+  --cth-accent-hover: #5FB350;
+  --cth-accent-ink: #F5FCF0;
+  --cth-accent-text: #2F6B26;
+  --cth-accent-soft: #E0F2D8;
+  --cth-accent-line: #A5CE97;
+  --cth-surface-active: #E9F5E1;
+  --cth-season-glow: rgba(76, 154, 63, 0.4);
+  --cth-season-ink: #1E3A16;
+  --cth-season-deep: #2F6B26;
+  --cth-season-leaf: #4C9A3F;
+  --cth-season-leaf-hi: #7CC46A;
+  --cth-season-blossom: #F2A7C3;
+}
+:root[data-cth-season='spring'][data-cth-skin='professional'][data-cth-theme='dark'] {
+  --cth-cream-50:  #0D1A0C;
+  --cth-cream-100: #14240F;
+  --cth-cream-200: #1A2E14;
+  --cth-cream-300: #213A1A;
+  --cth-paper-100: #14240F;
+  --cth-paper-200: #17290F;
+  --cth-ink-300:   #2A4A22;
+  --cth-ink-100:   #1F3A1A;
+  --cth-accent: #82D173;
+  --cth-accent-hover: #A2E294;
+  --cth-accent-ink: #0E2008;
+  --cth-accent-text: #BCE7AF;
+  --cth-accent-soft: #1C3315;
+  --cth-accent-line: #38602C;
+  --cth-surface-active: #18300F;
+  --cth-season-glow: rgba(130, 209, 115, 0.45);
+  --cth-season-ink: #EBF9E4;
+  --cth-season-deep: #5FB350;
+  --cth-season-leaf: #82D173;
+  --cth-season-leaf-hi: #BCE7AF;
+  --cth-season-blossom: #F2A7C3;
+}
+:root[data-cth-season='spring'][data-cth-skin='office'] {
+  --cth-season-glow: rgba(76, 154, 63, 0.4);
+  --cth-season-ink: #1E3A16;
+  --cth-season-deep: #2F6B26;
+  --cth-season-leaf: #4C9A3F;
+  --cth-season-leaf-hi: #7CC46A;
+  --cth-season-blossom: #F2A7C3;
+}
+:root[data-cth-season='spring'][data-cth-skin='office'][data-cth-theme='dark'] {
+  --cth-season-glow: rgba(130, 209, 115, 0.45);
+  --cth-season-ink: #EBF9E4;
+  --cth-season-deep: #5FB350;
+  --cth-season-leaf: #82D173;
+  --cth-season-leaf-hi: #BCE7AF;
+  --cth-season-blossom: #F2A7C3;
+}
