@@ -220,6 +220,21 @@ async function main(): Promise<void> {
       details: { type: 'api_error' }
     });
   });
+  // Trace mode (2026-11-29, Muse): persist CLI tool spans into the
+  // observability store so orchestrator/worker activity can be reviewed live
+  // and after a restart while agents work in the background. The in-memory
+  // span ring alone is lost on restart. Gated by config.traceMode (default
+  // on); details pass through the store's secret scrubber.
+  telemetry.onToolSpan((span) => {
+    if (readConfig().traceMode === false) return;
+    observability.record({
+      kind: 'tool',
+      source: 'recorded',
+      agentId: span.agentId,
+      summary: `${span.tool} ${span.success ? 'ok' : 'failed'}${span.durationMs ? ` (${Math.round(span.durationMs)}ms)` : ''}`,
+      details: { tool: span.tool, success: span.success, durationMs: span.durationMs, sessionId: span.sessionId }
+    });
+  });
   let agentSpawner: ServerAgentSpawner | null = null;
   const ptyToAgent = new Map<string, string>();
   const roster = new RosterStore(() => readConfig().harnessHome);

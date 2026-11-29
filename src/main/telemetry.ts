@@ -148,6 +148,7 @@ export class TelemetryCollector {
   /** api_error subscribers — feeds Lane A's breaker error-storm trip (#6), which
    *  has no input source of its own (hook payloads don't expose api errors). */
   private readonly apiErrorSubs = new Set<(agentId: string) => void>();
+  private readonly toolSpanSubs = new Set<(span: ToolSpan) => void>();
 
   constructor(opts: TelemetryCollectorOptions = {}) {
     this.host = opts.host ?? '127.0.0.1';
@@ -211,6 +212,14 @@ export class TelemetryCollector {
   onApiError(cb: (agentId: string) => void): () => void {
     this.apiErrorSubs.add(cb);
     return () => this.apiErrorSubs.delete(cb);
+  }
+
+  /** Trace mode feed: fires for every CLI tool span as it is ingested, so a
+   *  host can persist spans (the span ring itself is in-memory only and is
+   *  lost on restart). Returns an unsubscribe fn. Added 2026-11-29 (Muse). */
+  onToolSpan(cb: (span: ToolSpan) => void): () => void {
+    this.toolSpanSubs.add(cb);
+    return () => this.toolSpanSubs.delete(cb);
   }
 
   /** Drop an agent's live usage so a respawn starts with a fresh counter.
@@ -364,6 +373,7 @@ export class TelemetryCollector {
             };
             this.pushSpan(span);
             this.emit?.('telemetry:event', { kind: 'tool_result', span } satisfies TelemetryEvent);
+            for (const cb of this.toolSpanSubs) { try { cb(span); } catch { /* subscriber threw */ } }
           } else if (name === 'tool_decision') {
             // Attach the accept/reject decision to the most recent span, and emit.
             const decision = str(attrs['decision']) === 'reject' ? 'reject' : 'accept';
