@@ -32,6 +32,7 @@ import { ENGINE_NAME } from '@shared/engine';
 import { ClaudeCodeLogo, LimitsMark } from './LimitsLogo';
 import { Icon } from '../Icon';
 import { PixelButton } from '../PixelButton';
+import { useRtl } from '@/i18n/useDirection';
 import {
   AGE_TAG_MINUTES, CODEX_BLOCKS, blocksUsed, closestEngine, fillWidth, freshness, fullestWindow, groupsOf, isHot, keepOrder, leftPercent, minutesBetween, pctText,
   planName, readLimitsPrefs, readWhileRunning, statusOf, timeAtEnd, wholePct, writeLimitsPrefs,
@@ -297,6 +298,7 @@ function EngineRow({ e, selected, onToggle, now }: {
   e: EngineLimits; selected: boolean; onToggle: () => void; now: number;
 }) {
   const { t } = useTranslation();
+  const rtl = useRtl();
   const groups = groupsOf(e);
   const named = groups.some((g) => g.name);
   return (
@@ -306,7 +308,7 @@ function EngineRow({ e, selected, onToggle, now }: {
         <span className="cth-lim-rb">
           {groups.map((g) => (
             <span className="cth-lim-gr" key={g.name ?? ''}>
-              {g.name && <span className="cth-lim-gn" dir="auto">{g.name}</span>}
+              {g.name && <span className="cth-lim-gn" dir={rtl ? 'auto' : undefined}>{g.name}</span>}
               <span className={named ? 'cth-lim-g2' : 'cth-lim-gs'}>
                 {g.meters.map((m) => <VendorMeter key={m.name ?? m.kind} engine={e.engine} m={m} stale={e.failed} now={now} />)}
               </span>

@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CodexWaitingFolder } from '@shared/codexFolders';
 import { PixelButton } from './PixelButton';
+import { useRtl } from '@/i18n/useDirection';
 
 const POLL_MS = 5000;
 
@@ -27,6 +28,7 @@ const mono: CSSProperties = { fontFamily: 'var(--cth-font-mono)', fontSize: 12, 
 
 export function CodexFoldersSection() {
   const { t } = useTranslation();
+  const rtl = useRtl();
   const [folders, setFolders] = useState<string[] | null>(null);
   const [waiting, setWaiting] = useState<CodexWaitingFolder[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,8 +83,8 @@ export function CodexFoldersSection() {
                     <span dir="ltr" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 11.5, color: 'var(--cth-ink-700)' }}>
                       {e.files.length
                         ? e.files.map((f) => <span key={f} style={{ fontFamily: 'var(--cth-font-mono)', overflowWrap: 'anywhere' }}>{f}</span>)
-                        : <span dir="auto">{t('codexLayer.unreadable')}</span>}
-                      {e.more > 0 && <span dir="auto">{t('codexLayer.more', { count: e.more })}</span>}
+                        : <span dir={rtl ? 'auto' : undefined}>{t('codexLayer.unreadable')}</span>}
+                      {e.more > 0 && <span dir={rtl ? 'auto' : undefined}>{t('codexLayer.more', { count: e.more })}</span>}
                     </span>
                   </div>
                 ))}
