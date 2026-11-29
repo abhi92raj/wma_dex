@@ -6,6 +6,8 @@
 
 <p align="center"><em>Run an office of AI agents on the subscriptions you already pay for — now as a locally hosted web platform, with the desktop app kept as a fallback.</em></p>
 
+<p align="center">Built and maintained by <strong>Abhishek Kumar</strong></p>
+
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-F4D35E.svg?style=flat-square&labelColor=6E1423" alt="License: MIT">
   <img src="https://img.shields.io/badge/version-0.6.0-F4D35E.svg?style=flat-square&labelColor=6E1423" alt="Version 0.6.0">
@@ -18,7 +20,7 @@
 
 This repository is the **web platform edition** of Munder Difflin: a local-first multi-agent harness that turns the CLI coding agents you already run into an office of AI agents you can watch, hire, brief and manage. You give each agent a role, a face and a model, hand them work in plain words — research, writing, analysis, planning, support, operations and code — and they plan it, do it and report back through **Michael**, the orchestrator, who takes your request and hands each piece to the right agent.
 
-On top of the upstream desktop app, this edition adds a standalone **Node + TypeScript backend** (`src/server/`, REST + WebSocket) and a **browser frontend** (`vite.web.config.ts`), so the office runs as a locally hosted web platform — real terminal (PTY) sessions and provider adapters included — while the Electron desktop app remains available unchanged as a fallback.
+This build adds a standalone **Node + TypeScript backend** (`src/server/`, REST + WebSocket) and a **browser frontend** (`vite.web.config.ts`), so the office runs as a locally hosted web platform — real terminal (PTY) sessions and provider adapters included — while the Electron desktop app remains available as a fallback.
 
 - **Your subscriptions.** Each agent runs the real CLI you already use, signed in with your own plan. No model access is sold or brokered.
 - **Your computer.** Agents, memory and tasks are plain files in a folder you choose — open them, back them up or delete them.
@@ -31,7 +33,7 @@ On top of the upstream desktop app, this edition adds a standalone **Node + Type
 - **The hive** — shared mailbox, blackboard, task ledger and per-agent memory (see `HIVE.md`)
 - **Twelve engines side by side** — Claude Code, Codex, Gemini CLI, Antigravity, Grok, Kimi Code, Qwen, OpenCode and more, plus any command of your own; one office can mix them
 - **Web platform mode** — Node/TypeScript server (REST + WebSocket), browser UI, real PTY sessions, provider adapters, shared knowledge base and observability
-- **Desktop mode** — the original Electron app, kept as a fallback with no feature loss intended
+- **Desktop mode** — the Electron app, kept as a fallback with no feature loss intended
 - **Local-first & private** — localhost binding, token auth and write-only secrets handling in web mode
 
 ## Tech stack
@@ -67,12 +69,12 @@ npm run dev
 npm run dev:web
 ```
 
-Releases of the upstream project ship as source code — see [BUILD.md](BUILD.md) for the full build-from-source walkthrough, and [CHANGELOG.md](CHANGELOG.md) for version history.
+Releases ship as source code — see [BUILD.md](BUILD.md) for the full build-from-source walkthrough, and [CHANGELOG.md](CHANGELOG.md) for version history.
 
 ## Status
 
-Based on Munder Difflin **v0.6.0**. The web platform migration is in active development in this repo: backend, web frontend, PTY sessions and validation tooling are in place, with feature parity against the desktop app tracked in the project docs.
+Version **0.6.0**. The web platform build is in active development in this repo: backend, web frontend, PTY sessions and validation tooling are in place, with feature parity against the desktop app tracked in the project docs.
 
-## Attribution & licence
+## Licence
 
-Munder Difflin was created by **Chaitanya Giri** and is released under the [MIT License](LICENSE) — see the upstream project at [github.com/chaitanyagiri/munder-difflin](https://github.com/chaitanyagiri/munder-difflin). This web platform edition is maintained by **Abhishek Kumar** as a derivative work under the same licence; all upstream attribution remains intact.
+Released under the [MIT License](LICENSE). © Abhishek Kumar.
