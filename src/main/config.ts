@@ -240,6 +240,13 @@ export interface HarnessConfig {
   /** A hand edited orchestrator command (0.5.3 bug 20). Wins over the line
    *  derived from godProvider and godModel; see shared/godCommand.ts. */
   godCommand?: string;
+  /** Trace mode (2026-11-29, Muse): when not false, every CLI tool span an
+   *  engine reports (tool name, success, duration, session) is recorded into
+   *  the persisted observability store, so a session can be reviewed live —
+   *  and after a restart — while agents keep working in the background.
+   *  Details are secret-scrubbed by the observability store. Default ON in
+   *  DEFAULTS; set false to keep tool spans in memory only. */
+  traceMode?: boolean;
   /** Per-server consent state for the default MCP bundle, keyed by catalog id.
    *  Seeded from MCP_CATALOG (safe-readonly ON, write/secret OFF); the user flips
    *  these in Settings. A server is wired into an agent only when enabled here. */
@@ -548,6 +555,7 @@ const DEFAULTS: HarnessConfig = {
   defaultCommand: 'claude',
   godProvider: 'claude',
   godModel: 'claude-opus-5-5',
+  traceMode: true,
   // Global default model for every agent that hasn't picked one explicitly — wins
   // over the role-based tiers (modelForRole) in the spawn handler, so all agents
   // (incl. god) default to Opus 5.5 (founder, 24 Sep). A per-agent model choice
