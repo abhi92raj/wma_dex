@@ -68,7 +68,7 @@ against the desktop (Electron) app after each plan step and before any release.
 | [ ] | First start with empty data dir | Onboarding appears | 3 |
 | [ ] | Pick a hive folder (web: folder picker modal / pasted path) | Folder accepted; non-empty folder warning shown when relevant | 3, 5 |
 | [ ] | Finish onboarding | Lands on the floor with Michael at his desk, **no server restart** | 3 |
-| [ ] | Restart server, reload page | Same office loads; no onboarding | 3 |
+| [!] | Restart server, reload page | Same office loads; no onboarding | 3 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run: server half proven live — onboarding completed over WS RPC, a hive task added, server SIGKILLed and restarted on the same data dir: `onboardingComplete` still true, harness home intact, the task survived (re-keyed MRH-1, alias kept), office engine auto-started. The page-reload visual half still needs a real browser
 | [ ] | Boot splash | Disappears once data loads; never stuck | 2 |
 | [ ] | Settings → About | Correct version number | 4 |
 | [ ] | Stop the server while the page is open | UI shows disconnected state, no crash | 4 |
@@ -285,7 +285,7 @@ Test with at least one installed engine and one **missing** engine.
 - **Tester:** Muse (Meta AI), Muse's Linux sandbox. Signed so this run can be told apart from the Windows build-machine runs and revalidated.
 - **Build:** wma_dex `main` @ 3733e60 (application code @ acea8e6), version 0.6.0, Node 24.22.1.
 - **What was run:** §0 all five gates; §1 eleven items (live checks against the production bundle `out/server/index.cjs` on a throwaway `MD_DATA_DIR`, plus the Step 1 security suite inside `test:server`); §16 all six items.
-- **Result:** 25 items marked `[x]`, 1 marked `[!]` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
+- **Result:** 25 items marked `[x]`, 2 marked `[!]` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
 - **Gate summary:** typecheck exit 0 · typecheck:server exit 0 · test:server 58/58 · ipc-coverage pass · test:baseline (Linux) 812/898, 85 failing, 6 new — all Windows-only tests.
 - **Revalidation:** on Windows, re-run §0 and §1 by hand (progress.md T7/T9) and confirm or correct each Muse mark; the marks carry the date and environment so they can be found with a text search for `Muse (Meta AI), 2026-11-29`.
 
