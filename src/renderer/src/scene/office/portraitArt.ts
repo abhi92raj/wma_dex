@@ -36,12 +36,14 @@ import {
   type Cloth,
   CUSTOM_PREFIX,
   isCustomAvatarId,
+  isSeasonAvatarId,
   migrateRecipe,
   presetIndexOf,
   presetRecipe,
   recipeKey
 } from '@shared/avatars';
 import { getCustomAvatar } from './avatarRegistry';
+import { seasonCharacterFor } from './seasonCharacters';
 import { CAST_COSTUMES, costumeForRecipe, costumeRecipe, paintCostume, type Costume, type Px } from './costumes';
 import { CAST_GEAR, gearForRecipe, gearRecipe, paintGear, type Gear } from './krakenGear';
 import { CAST_SPRING, CAST_WINTER, dressRecipe, paintDress, springDressForRecipe, winterDressForRecipe, type Dress, type SeasonDressSeason } from './seasonDress';
@@ -782,6 +784,10 @@ export function resolveRecipe(name: OfficeCharacterName | string): AvatarRecipe 
   if (isCustomAvatarId(name)) {
     const a = getCustomAvatar(name.slice(CUSTOM_PREFIX.length));
     if (a) return a.recipe;
+  }
+  if (isSeasonAvatarId(name)) {
+    const c = seasonCharacterFor(name);
+    if (c) return c.recipe;
   }
   const p = presetIndexOf(name);
   if (p !== null) return presetRecipe(p);
