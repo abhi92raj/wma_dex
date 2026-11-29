@@ -1184,3 +1184,35 @@ browser would show was exercised through the same WS/HTTP surface
 the browser itself uses, with scripted engines instead of live
 models — a real-model run remains a by-hand check on the user's
 machine.
+
+### Orchestration simulation, ACTUAL CASE — Muse (Meta AI), 2026-11-29
+
+The follow-up to the flow simulation, at the user's word "Test it
+with actual case": same cast and mechanics (sim-run2.mjs +
+fakebin/fakecli in ~/workspace/wma-dex-qa/sim/), but the job is real
+work in a real repo. Fixture: a small project whose src/cart.js ships
+a genuine bug — totalWithDiscount subtracts the percentage as a flat
+amount and never rounds to cents — with a 5-test suite, 1 passing /
+4 failing on main.
+
+RESULT: FULL PASS — 14/14 hops in ~6 seconds, plus 2/2 independent
+verifications by the driver:
+- The worker ran the suite in its isolated worktree and SAW the real
+  failures (pass 1 / fail 4), fixed src/cart.js, re-ran to 5/5,
+  committed on branch sim-fix-cart (1 file, +4/−2) and mailed the god
+  the real before/after counts and its diagnosis.
+- The god routed the result to the auditor before accepting. The
+  auditor cloned the repo FRESH, checked out sim-fix-cart, re-ran
+  the shipped suite (5/5) and its own five edge probes with
+  expectations computed from first principles (5/5) — verdicts in
+  this sim are computed from real command output, never constants:
+  a wrong fix would have produced Audit: FAIL and a rejection.
+- The god accepted only after the PASS; sim-final.json records the
+  chain and the branch.
+- The driver then verified the accepted work itself: a fresh clone
+  of sim-fix-cart passes 5/5, and main still fails — the fix lives
+  only on the worker's branch, nothing leaked.
+
+The engines remain scripted stand-ins (live models need the user's
+own CLI logins on his machine); everything they produced, ran and
+judged in this case was real.
