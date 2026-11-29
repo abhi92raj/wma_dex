@@ -183,6 +183,18 @@ test('the git diff read refuses a final component swapped for a symlink mid-call
   // puts an attacker in exactly that window — deterministically, rather than
   // hoping to win a race. The read must refuse what it is handed, not trust that
   // the earlier check still holds.
+  // The workspace must be a real repository for the shim to be reached at
+  // all: safeGit (src/core/gitSafe.ts) refuses to start git in a folder it
+  // cannot place ("No repository: said here"), so in a plain temp folder
+  // the swap never happens and this test fails on its first assertion in
+  // any clean environment. Init one, with the real git, before the PATH
+  // swap below. Fixed 2026-11-29 by Muse (Meta AI).
+  const { execFileSync } = require('node:child_process');
+  const gitEnv = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', HOME: dir };
+  execFileSync('git', ['init', '-q', root], { env: gitEnv });
+  execFileSync('git', ['-C', root, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'add', 'real.txt'], { env: gitEnv });
+  execFileSync('git', ['-C', root, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '-q', '-m', 'seed'], { env: gitEnv });
+
   const target = path.join(root, 'real.txt');
   const binDir = path.join(dir, 'bin');
   fs.mkdirSync(binDir);

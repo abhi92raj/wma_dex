@@ -181,7 +181,10 @@ test('Codex hook commands survive a hive path containing spaces', { skip: !POSIX
   const hive = new HiveManager(() => harness);
   hive.ensureHive();
   const agentDir = path.join(harness, 'hive', 'agents', 'a1');
-  const codexHome = hive.installCodexHooks(agentDir, 'a1');
+  // installCodexHooks returns { home, rootsInConfig } (see hive.ts and its
+  // production caller) — this test once read the return as a bare path.
+  // Fixed 2026-11-29 by Muse (Meta AI).
+  const codexHome = hive.installCodexHooks(agentDir, 'a1').home;
   const config = fs.readFileSync(path.join(codexHome, 'config.toml'), 'utf8');
   const commands = [...config.matchAll(/^command\s*=\s*(.+)$/gm)].map((m) => {
     const literal = m[1].trim();
