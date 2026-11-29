@@ -16,6 +16,9 @@ import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import sodium from 'libsodium-wrappers';
 
+// Injected in the production server bundle; tsx development runs use package.json.
+declare const __MD_APP_VERSION__: string | undefined;
+
 // The repo root is two levels up from src/server/
 const REPO_ROOT = resolve(__dirname, '..', '..');
 
@@ -111,6 +114,7 @@ export function loadOrCreateApiToken(): string {
 
 /** The app version from the repo's package.json. One place, so a bundled build only changes this. */
 export const APP_VERSION: string = (() => {
+  if (typeof __MD_APP_VERSION__ === 'string' && __MD_APP_VERSION__) return __MD_APP_VERSION__;
   try {
     return String(JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')).version ?? '0.0.0');
   } catch {

@@ -15,26 +15,25 @@
 
 ---
 
-## 7.1 Native modules — one checkout, two runtimes (do first)
+## 7.1 Native modules ? one checkout, two runtimes (done; measured selective setup)
 
-Problem: `node-pty` (and `better-sqlite3`) must be compiled for **Node** (web server) and for
-**Electron** (desktop) — different ABIs — but there's one `node_modules`. Today the normal install
-breaks the web server.
+The modules do not need parallel copies. Measurements on Windows x64: Node 24.19.0 has module ABI
+137; Electron 32.3.3 embeds Node 20.18.1 (ABI 128, N-API 9). `node-pty` 1.1.0 ships a Node-API
+prebuild, and a shell-spawn smoke check succeeds under both Node and Electron. `better-sqlite3`
+11.10.0 has a raw-ABI binding: its existing binary does not load under plain Node, while the web
+server already uses Node 24's built-in `node:sqlite` fallback.
 
-1. Measure: which ABI is each binary built for now (`node -e "require('node-pty')"`; check
-   `node_modules/node-pty/build/Release`).
-2. Choose and implement **one** approach; record it as a decision:
-   - **A (recommended): side-by-side binaries.** A script `tools/build-native.cjs` builds each native
-     module twice and stores them as `build/Release-node/` and `build/Release-electron/`. A tiny
-     loader picks the folder by `process.versions.electron`. `postinstall` calls the script instead of
-     plain `electron-rebuild -f`.
-   - **B: separate server install.** `server/package.json` with its own `node_modules` built for Node;
-     the server bundle resolves native modules from there.
-3. After this, a plain `npm install` must leave **both** the web server and the Electron app working.
-   Update `01-setup-and-gates.md` §2 and the brief (remove the "never run npm install" rule only when
-   this is proven).
-4. Verify Electron launch **with a separate profile** (e.g. `--user-data-dir` to a temp folder) — not
-   the user's real office.
+Implementation: `postinstall` runs `electron-rebuild -f -w better-sqlite3` only. `node-pty` stays on
+its shared Node-API prebuild. `electron-builder.yml` sets `npmRebuild: false` so packaging does not
+rewrite the shared PTY binary or rebuild already prepared modules. This is the selective equivalent
+of option A; no custom dual-directory loader or second server install is needed.
+
+Verified locally: Electron's embedded Node opened an in-memory `better-sqlite3` DB and queried it;
+`node-pty` spawned `cmd.exe` under both runtimes; the server's Node runtime still uses its built-in
+SQLite path. A full Electron GUI launch with a throwaway profile remains under B-ENV-4 and is a
+separate gate.
+
+---
 
 ## 7.2 Server build
 

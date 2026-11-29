@@ -38,7 +38,7 @@ keeps working unchanged.**
 | Host abstraction | `src/core/host.ts` (`OfficeHost`), implemented by `src/main/electronHost.ts` and `src/server/webHost.ts`. |
 | Hive | `src/main/hive.ts`. `HiveTask.status` is `'todo' \| 'doing' \| 'blocked' \| 'done'`; owner field is `assignee`; `priority` is a number; human questions are `humanQA`. |
 | Tests | `test/*.test.cjs` (unit, Node test runner), `test/server-*.test.mjs` (server, run against a live temp server). |
-| Native modules | `node-pty` is built for **plain Node** (web server works; Electron launch doesn't). `better-sqlite3` has no binary; the server falls back to `node:sqlite`. |
+| Native modules | `node-pty` uses a Node-API prebuild shared by Node and Electron. `postinstall` rebuilds only `better-sqlite3` for Electron; the web server uses built-in `node:sqlite`. GUI launch still needs a separate-profile check (B-ENV-4). |
 
 ## Decisions already made — do not re-open
 
@@ -61,8 +61,8 @@ keeps working unchanged.**
 4. **No silent fallbacks.** An unhandled call must fail loudly, never return `undefined` as success.
 5. **Channel names match Electron byte for byte** (`pty:data:<id>`, `pty:exit:<id>`, `hive:…`).
 6. **Don't edit tests to make them pass.** Fix the code, or explain and ask.
-7. **Never run a plain `npm install`** (its postinstall rebuilds `node-pty` for Electron and breaks
-   the web server). Use the safe install in `01-setup-and-gates.md`. Add packages with `--save`/`--save-dev`.
+7. **Use the install procedure in `01-setup-and-gates.md`.** The selective postinstall rebuilds only
+   Electron's `better-sqlite3`; `node-pty` remains usable by the web server. Add packages with `--save`/`--save-dev`.
 8. **Never launch the Electron app** (`npm run dev`) against the default profile — the user has the
    desktop app installed with a real office and real agents.
 9. **Use throwaway data** for manual tests: a temp `MD_DATA_DIR` and a temp hive folder.

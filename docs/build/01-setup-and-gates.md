@@ -12,15 +12,16 @@ Use this on a new machine, after moving the repo, or whenever an LLM will run co
 | Node.js | 22.5+ (tested on 24.19) | `node -v` |
 | npm | 10+ (tested on 12.0) | `npm -v` |
 | Git for Windows | 2.40+ | `git --version` (open a **new** terminal after installing) |
-| C/C++ build tools | VS Build Tools ("Desktop development with C++") | needed only to rebuild `node-pty` |
+| C/C++ build tools | VS Build Tools ("Desktop development with C++") | needed only if an Electron `better-sqlite3` prebuild is unavailable |
 | Optional: Windows Developer Mode | — | lets 13 symlink unit tests run |
 
 ---
 
 ## 2. Installing packages safely
 
-**Never run a plain `npm install`.** The project's `postinstall` runs `electron-rebuild`, which
-rebuilds `node-pty` for Electron and breaks the web server. Also, one dependency
+The project's `postinstall` rebuilds only `better-sqlite3` for Electron. `node-pty` uses a Node-API
+prebuild that works under both runtimes; the web server uses built-in `node:sqlite` on Node 22.5+.
+The Electron rebuild may require C++ build tools if no matching prebuild is available. One dependency
 (`@electron/node-gyp`) is fetched from GitHub over SSH, and npm 12 refuses git dependencies by default.
 
 PowerShell, from the repo root:
@@ -30,11 +31,11 @@ $env:GIT_CONFIG_COUNT='2'
 $env:GIT_CONFIG_KEY_0='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_0='ssh://git@github.com/'
 $env:GIT_CONFIG_KEY_1='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_1='git@github.com:'
 
-# install what package.json already lists:
-npm install --ignore-scripts --no-audit --no-fund --allow-git=all
+# install what package.json already lists (runs selective postinstall):
+npm install --no-audit --no-fund --allow-git=all
 
 # add a new package (always save it, or the next install deletes it):
-npm install --save-dev --ignore-scripts --no-audit --no-fund --allow-git=all <package>
+npm install --save-dev --no-audit --no-fund --allow-git=all <package>
 ```
 
 After an install, confirm the web server's native module still loads:
@@ -43,10 +44,11 @@ After an install, confirm the web server's native module still loads:
 node -e "require('node-pty'); console.log('node-pty OK under Node')"
 ```
 
-If that fails: `npm rebuild node-pty` (needs C++ build tools).
+The server uses built-in `node:sqlite`; do not use `npm rebuild node-pty` because its shared Node-API prebuild already works in both runtimes.
 
-**Fresh clone only** (no `node_modules` yet): the command above skips `node-pty`'s build, so also run
-`npm rebuild node-pty`, and fetch the Electron binary with `node node_modules/electron/install.js`.
+**Fresh clone only** (no `node_modules` yet): run the normal install above so postinstall prepares
+`better-sqlite3` for Electron, and fetch the Electron binary with `node node_modules/electron/install.js`
+if npm did not download it.
 Vite for the web UI lives in `.tools/node_modules` (`cd .tools; npm install vite@5 @vitejs/plugin-react@4`
 if it's missing).
 
@@ -64,8 +66,8 @@ git status                                   # should be clean
 npm run typecheck:server; npm run test:server # should pass from the new location
 ```
 
-Move `node_modules` and `.tools` too (don't exclude them) — reinstalling would need a `node-pty`
-rebuild. If robocopy reports locked files, pause OneDrive sync and run it again.
+Move `node_modules` and `.tools` too (don't exclude them) ? reinstalling reruns the selective native
+setup. If robocopy reports locked files, pause OneDrive sync and run it again.
 
 ---
 
@@ -111,9 +113,8 @@ npm run dev:web
 The server prints a URL like `http://localhost:3000/?token=…`. Open it in the browser. The token is
 stored for the tab and removed from the address bar.
 
-**Never** run `npm run dev` (Electron) against the default profile. To test Electron you would need
-`npx electron-rebuild -f -w node-pty,better-sqlite3` (which breaks the web server until
-`npm rebuild node-pty`) and a separate profile — only do this when a step file tells you to.
+**Never** run `npm run dev` (Electron) against the default profile. The selective postinstall prepares Electron's SQLite binding without changing the server's Node path.
+Use a separate profile for Electron checks, as specified by the relevant step.
 
 ---
 

@@ -44,7 +44,7 @@ Status values: Not started · In progress · Done (reported) · Done (verified) 
 | B-ENV-4 | One `node_modules`, two native ABIs | **Open — known** | `node-pty` is built for plain Node (ABI 137), so the web server works but `npm run dev` (Electron) would fail to load it. `better-sqlite3` has no compiled binary at all (server uses the `node:sqlite` fallback; Electron dev would fail). Running the normal `postinstall` (`electron-rebuild -f`) flips `node-pty` to Electron's ABI and **breaks the web server**. Proper fix is plan step 7.3. Until then: don't run plain `npm install`; see §2a. |
 | B-ENV-5 | Symlink tests need permission | Open — optional | 13 unit tests fail with `EPERM: symlink`. Turning on Windows **Developer Mode** (Settings → System → For developers) lets them run. Not required for the port. |
 
-### 2a. Installing packages safely (until B-ENV-4 is solved)
+### 2a. Installing packages safely
 
 ```powershell
 $env:GIT_CONFIG_COUNT='2'
@@ -53,11 +53,12 @@ $env:GIT_CONFIG_KEY_1='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE
 npm install --ignore-scripts --no-audit --no-fund --allow-git=all          # or: npm install --save-dev ... <pkg>
 ```
 
-- `--ignore-scripts` keeps `node-pty` on the Node ABI (web server keeps working).
+- Normal postinstall rebuilds only `better-sqlite3` for Electron; it leaves the shared Node-API `node-pty` prebuild intact.
 - `--allow-git=all` is needed because npm 12 refuses git dependencies by default (`EALLOWGIT`).
 - The HTTPS rewrite avoids needing a GitHub SSH key for `@electron/node-gyp`.
 - **Always add packages with `--save-dev`/`--save`.** Packages installed without saving are
   pruned by the next install (this happened to `tsx` and `concurrently`; now declared).
+- For an offline install that must skip scripts, run `npm run postinstall` afterward to prepare the Electron SQLite binding.
 - To launch the Electron app for testing you need `npx electron-rebuild -f -w node-pty,better-sqlite3`,
   which breaks the web server until `npm rebuild node-pty` is run again. Use a separate test
   profile — not the user's installed office.
@@ -161,8 +162,8 @@ Verified:    Fake worker queue/lifecycle observed in hive log; request files mov
 Not verified:No full unit/server suite run. The earlier demo startup log recorded an attempted write to the
              user's `~/.claude.json` that the host blocked with `EPERM`; no active PTYs were present on
              review. The current demo process is guarded by `MD_NO_GOD=1`.
-Next:        Step 7.1: measure the installed `node-pty` and `better-sqlite3` ABIs, then implement and verify
-             side-by-side Node/Electron binaries. D22 inbound integration port remains a user decision.
+Next:        Native code gates passed; if continuing step 7, perform a separate-profile Electron GUI launch.
+             D22 inbound integration port remains a user decision.
 
 ### 2026-11-28 — worker paths and home validation
 Done:        Server workers now reject relative request folders, use the first existing registered repo,

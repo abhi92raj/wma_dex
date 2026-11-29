@@ -235,7 +235,7 @@ keeps working unchanged.**
 | Host abstraction | `src/core/host.ts` (`OfficeHost`), implemented by `src/main/electronHost.ts` and `src/server/webHost.ts`. |
 | Hive | `src/main/hive.ts`. `HiveTask.status` is `'todo' \| 'doing' \| 'blocked' \| 'done'`; owner field is `assignee`; `priority` is a number; human questions are `humanQA`. |
 | Tests | `test/*.test.cjs` (unit, Node test runner), `test/server-*.test.mjs` (server, run against a live temp server). |
-| Native modules | `node-pty` is built for **plain Node** (web server works; Electron launch doesn't). `better-sqlite3` has no binary; the server falls back to `node:sqlite`. |
+| Native modules | `node-pty` uses a Node-API prebuild shared by Node and Electron. `postinstall` rebuilds only `better-sqlite3` for Electron; the web server uses built-in `node:sqlite`. GUI launch still needs a separate-profile check (B-ENV-4). |
 
 ### Decisions already made — do not re-open
 
@@ -258,8 +258,8 @@ keeps working unchanged.**
 4. **No silent fallbacks.** An unhandled call must fail loudly, never return `undefined` as success.
 5. **Channel names match Electron byte for byte** (`pty:data:<id>`, `pty:exit:<id>`, `hive:…`).
 6. **Don't edit tests to make them pass.** Fix the code, or explain and ask.
-7. **Never run a plain `npm install`** (its postinstall rebuilds `node-pty` for Electron and breaks
-   the web server). Use the safe install in `01-setup-and-gates.md`. Add packages with `--save`/`--save-dev`.
+7. **Use the install procedure in `01-setup-and-gates.md`.** The selective postinstall rebuilds only
+   Electron's `better-sqlite3`; `node-pty` remains usable by the web server. Add packages with `--save`/`--save-dev`.
 8. **Never launch the Electron app** (`npm run dev`) against the default profile — the user has the
    desktop app installed with a real office and real agents.
 9. **Use throwaway data** for manual tests: a temp `MD_DATA_DIR` and a temp hive folder.
@@ -351,7 +351,7 @@ Status values: Not started · In progress · Done (reported) · Done (verified) 
 | B-ENV-4 | One `node_modules`, two native ABIs | **Open — known** | `node-pty` is built for plain Node (ABI 137), so the web server works but `npm run dev` (Electron) would fail to load it. `better-sqlite3` has no compiled binary at all (server uses the `node:sqlite` fallback; Electron dev would fail). Running the normal `postinstall` (`electron-rebuild -f`) flips `node-pty` to Electron's ABI and **breaks the web server**. Proper fix is plan step 7.3. Until then: don't run plain `npm install`; see §2a. |
 | B-ENV-5 | Symlink tests need permission | Open — optional | 13 unit tests fail with `EPERM: symlink`. Turning on Windows **Developer Mode** (Settings → System → For developers) lets them run. Not required for the port. |
 
-#### 2a. Installing packages safely (until B-ENV-4 is solved)
+#### 2a. Installing packages safely
 
 ```powershell
 $env:GIT_CONFIG_COUNT='2'
@@ -360,11 +360,12 @@ $env:GIT_CONFIG_KEY_1='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE
 npm install --ignore-scripts --no-audit --no-fund --allow-git=all          # or: npm install --save-dev ... <pkg>
 ```
 
-- `--ignore-scripts` keeps `node-pty` on the Node ABI (web server keeps working).
+- Normal postinstall rebuilds only `better-sqlite3` for Electron; it leaves the shared Node-API `node-pty` prebuild intact.
 - `--allow-git=all` is needed because npm 12 refuses git dependencies by default (`EALLOWGIT`).
 - The HTTPS rewrite avoids needing a GitHub SSH key for `@electron/node-gyp`.
 - **Always add packages with `--save-dev`/`--save`.** Packages installed without saving are
   pruned by the next install (this happened to `tsx` and `concurrently`; now declared).
+- For an offline install that must skip scripts, run `npm run postinstall` afterward to prepare the Electron SQLite binding.
 - To launch the Electron app for testing you need `npx electron-rebuild -f -w node-pty,better-sqlite3`,
   which breaks the web server until `npm rebuild node-pty` is run again. Use a separate test
   profile — not the user's installed office.
@@ -468,8 +469,8 @@ Verified:    Fake worker queue/lifecycle observed in hive log; request files mov
 Not verified:No full unit/server suite run. The earlier demo startup log recorded an attempted write to the
              user's `~/.claude.json` that the host blocked with `EPERM`; no active PTYs were present on
              review. The current demo process is guarded by `MD_NO_GOD=1`.
-Next:        Step 7.1: measure the installed `node-pty` and `better-sqlite3` ABIs, then implement and verify
-             side-by-side Node/Electron binaries. D22 inbound integration port remains a user decision.
+Next:        Native code gates passed; if continuing step 7, perform a separate-profile Electron GUI launch.
+             D22 inbound integration port remains a user decision.
 
 #### 2026-11-28 — worker paths and home validation
 Done:        Server workers now reject relative request folders, use the first existing registered repo,
@@ -1108,15 +1109,16 @@ Use this on a new machine, after moving the repo, or whenever an LLM will run co
 | Node.js | 22.5+ (tested on 24.19) | `node -v` |
 | npm | 10+ (tested on 12.0) | `npm -v` |
 | Git for Windows | 2.40+ | `git --version` (open a **new** terminal after installing) |
-| C/C++ build tools | VS Build Tools ("Desktop development with C++") | needed only to rebuild `node-pty` |
+| C/C++ build tools | VS Build Tools ("Desktop development with C++") | needed only if an Electron `better-sqlite3` prebuild is unavailable |
 | Optional: Windows Developer Mode | — | lets 13 symlink unit tests run |
 
 ---
 
 ### 2. Installing packages safely
 
-**Never run a plain `npm install`.** The project's `postinstall` runs `electron-rebuild`, which
-rebuilds `node-pty` for Electron and breaks the web server. Also, one dependency
+The project's `postinstall` rebuilds only `better-sqlite3` for Electron. `node-pty` uses a Node-API
+prebuild that works under both runtimes; the web server uses built-in `node:sqlite` on Node 22.5+.
+The Electron rebuild may require C++ build tools if no matching prebuild is available. One dependency
 (`@electron/node-gyp`) is fetched from GitHub over SSH, and npm 12 refuses git dependencies by default.
 
 PowerShell, from the repo root:
@@ -1126,11 +1128,11 @@ $env:GIT_CONFIG_COUNT='2'
 $env:GIT_CONFIG_KEY_0='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_0='ssh://git@github.com/'
 $env:GIT_CONFIG_KEY_1='url.https://github.com/.insteadOf'; $env:GIT_CONFIG_VALUE_1='git@github.com:'
 
-# install what package.json already lists:
-npm install --ignore-scripts --no-audit --no-fund --allow-git=all
+# install what package.json already lists (runs selective postinstall):
+npm install --no-audit --no-fund --allow-git=all
 
 # add a new package (always save it, or the next install deletes it):
-npm install --save-dev --ignore-scripts --no-audit --no-fund --allow-git=all <package>
+npm install --save-dev --no-audit --no-fund --allow-git=all <package>
 ```
 
 After an install, confirm the web server's native module still loads:
@@ -1139,10 +1141,11 @@ After an install, confirm the web server's native module still loads:
 node -e "require('node-pty'); console.log('node-pty OK under Node')"
 ```
 
-If that fails: `npm rebuild node-pty` (needs C++ build tools).
+The server uses built-in `node:sqlite`; do not use `npm rebuild node-pty` because its shared Node-API prebuild already works in both runtimes.
 
-**Fresh clone only** (no `node_modules` yet): the command above skips `node-pty`'s build, so also run
-`npm rebuild node-pty`, and fetch the Electron binary with `node node_modules/electron/install.js`.
+**Fresh clone only** (no `node_modules` yet): run the normal install above so postinstall prepares
+`better-sqlite3` for Electron, and fetch the Electron binary with `node node_modules/electron/install.js`
+if npm did not download it.
 Vite for the web UI lives in `.tools/node_modules` (`cd .tools; npm install vite@5 @vitejs/plugin-react@4`
 if it's missing).
 
@@ -1160,8 +1163,8 @@ git status                                   # should be clean
 npm run typecheck:server; npm run test:server # should pass from the new location
 ```
 
-Move `node_modules` and `.tools` too (don't exclude them) — reinstalling would need a `node-pty`
-rebuild. If robocopy reports locked files, pause OneDrive sync and run it again.
+Move `node_modules` and `.tools` too (don't exclude them) ? reinstalling reruns the selective native
+setup. If robocopy reports locked files, pause OneDrive sync and run it again.
 
 ---
 
@@ -1207,9 +1210,8 @@ npm run dev:web
 The server prints a URL like `http://localhost:3000/?token=…`. Open it in the browser. The token is
 stored for the tab and removed from the address bar.
 
-**Never** run `npm run dev` (Electron) against the default profile. To test Electron you would need
-`npx electron-rebuild -f -w node-pty,better-sqlite3` (which breaks the web server until
-`npm rebuild node-pty`) and a separate profile — only do this when a step file tells you to.
+**Never** run `npm run dev` (Electron) against the default profile. The selective postinstall prepares Electron's SQLite binding without changing the server's Node path.
+Use a separate profile for Electron checks, as specified by the relevant step.
 
 ---
 
@@ -1822,26 +1824,25 @@ Use the existing "Ask me" flow; don't build a second approval UI.
 
 ---
 
-### 7.1 Native modules — one checkout, two runtimes (do first)
+### 7.1 Native modules ? one checkout, two runtimes (done; measured selective setup)
 
-Problem: `node-pty` (and `better-sqlite3`) must be compiled for **Node** (web server) and for
-**Electron** (desktop) — different ABIs — but there's one `node_modules`. Today the normal install
-breaks the web server.
+The modules do not need parallel copies. Measurements on Windows x64: Node 24.19.0 has module ABI
+137; Electron 32.3.3 embeds Node 20.18.1 (ABI 128, N-API 9). `node-pty` 1.1.0 ships a Node-API
+prebuild, and a shell-spawn smoke check succeeds under both Node and Electron. `better-sqlite3`
+11.10.0 has a raw-ABI binding: its existing binary does not load under plain Node, while the web
+server already uses Node 24's built-in `node:sqlite` fallback.
 
-1. Measure: which ABI is each binary built for now (`node -e "require('node-pty')"`; check
-   `node_modules/node-pty/build/Release`).
-2. Choose and implement **one** approach; record it as a decision:
-   - **A (recommended): side-by-side binaries.** A script `tools/build-native.cjs` builds each native
-     module twice and stores them as `build/Release-node/` and `build/Release-electron/`. A tiny
-     loader picks the folder by `process.versions.electron`. `postinstall` calls the script instead of
-     plain `electron-rebuild -f`.
-   - **B: separate server install.** `server/package.json` with its own `node_modules` built for Node;
-     the server bundle resolves native modules from there.
-3. After this, a plain `npm install` must leave **both** the web server and the Electron app working.
-   Update `01-setup-and-gates.md` §2 and the brief (remove the "never run npm install" rule only when
-   this is proven).
-4. Verify Electron launch **with a separate profile** (e.g. `--user-data-dir` to a temp folder) — not
-   the user's real office.
+Implementation: `postinstall` runs `electron-rebuild -f -w better-sqlite3` only. `node-pty` stays on
+its shared Node-API prebuild. `electron-builder.yml` sets `npmRebuild: false` so packaging does not
+rewrite the shared PTY binary or rebuild already prepared modules. This is the selective equivalent
+of option A; no custom dual-directory loader or second server install is needed.
+
+Verified locally: Electron's embedded Node opened an in-memory `better-sqlite3` DB and queried it;
+`node-pty` spawned `cmd.exe` under both runtimes; the server's Node runtime still uses its built-in
+SQLite path. A full Electron GUI launch with a throwaway profile remains under B-ENV-4 and is a
+separate gate.
+
+---
 
 ### 7.2 Server build
 

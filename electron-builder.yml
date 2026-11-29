@@ -58,8 +58,11 @@ asarUnpack:
   # better-sqlite3 is native (bindings/prebuild need the .node on the real FS).
   - "**/node_modules/better-sqlite3/**"
 
-# Rebuild native deps (node-pty) for the target during packaging.
-npmRebuild: true
+# Native preparation happens in postinstall. node-pty uses Node-API prebuilds
+# that load in both Node and Electron; better-sqlite3 is rebuilt for Electron,
+# while the web server uses Node's built-in node:sqlite. Rebuilding every native
+# module here would overwrite node-pty's shared prebuild in node_modules.
+npmRebuild: false
 
 # ---- macOS ----
 mac:
