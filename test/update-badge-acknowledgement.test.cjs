@@ -14,22 +14,27 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const read = (rel) => readFileSync(join(__dirname, '..', rel), 'utf8');
+// The wiring moved out of the component into its hook
+// (updateBadgeState.ts, useUpdateBadge); the component keeps the render.
+// Both files are scanned, each for its own half of the contract. Updated
+// 2026-11-29 by Muse (Meta AI).
 const SRC = read('src/renderer/src/components/UpdateBadge.tsx');
+const HOOK = read('src/renderer/src/components/updateBadgeState.ts');
 
 test('the check branch acknowledges a no-update result', () => {
-  assert.ok(/setCheckedOk\(true\)/.test(SRC),
+  assert.ok(/setCheckedOk\(true\)/.test(HOOK),
     'the manual check must set the acknowledgement, or a successful check stays silent');
-  assert.ok(/updateCheckNow\(\)/.test(SRC) && /updateCurrent\?\.\(\)/.test(SRC),
+  assert.ok(/updateCheckNow\(\)/.test(HOOK) && /updateCurrent\?\.\(\)/.test(HOOK),
     'it reads the settled status back after the check to tell a no-update result from an available one');
-  assert.ok(/'not-available'/.test(SRC),
+  assert.ok(/'not-available'/.test(HOOK),
     'the acknowledgement is gated on a no-update state, not fired blindly for every check');
 });
 
 test('the acknowledgement renders and auto-dismisses', () => {
-  assert.ok(/checkedOk && !started &&/.test(SRC),
+  assert.ok(/checkedOk &&/.test(SRC),
     'the acknowledgement popover must render when checkedOk is set');
   assert.ok(/on the latest version/i.test(SRC),
     'it must say, in words, that the user is already current');
-  assert.ok(/setTimeout\(\(\) => setCheckedOk\(false\)/.test(SRC),
+  assert.ok(/setTimeout\(\(\) => setCheckedOk\(false\)/.test(HOOK),
     'it must auto-dismiss, or it is a stuck mode instead of a flash');
 });

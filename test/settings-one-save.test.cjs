@@ -62,38 +62,57 @@ test('the footer offers Save, and it is the only Save left in the modal', () => 
 
 // --- the two deliberate exceptions ------------------------------------------
 
-test('API keys still save immediately: there is no staged value to hold', () => {
-  // The broker is write-only — nothing can read a key back to diff it — so a
-  // key cannot participate in a staged form.
-  const engines = read('src/renderer/src/components/AiEnginesSettings.tsx');
-  assert.match(engines, /saveKey\(/, 'the per-provider key save was removed');
-  assert.match(MODAL, /saveOpenAiVoiceKey/, 'the voice key save was folded into saveAll');
+test('API keys are staged as draft tasks now, and Save runs them', () => {
+  // This exception was RETIRED by design: keys used to save immediately
+  // because the write-only broker left nothing to diff — the draft-task
+  // mechanism (settings/providerKeys.ts) solved exactly that, so a typed
+  // key is now a task the footer Save runs, like every other change. The
+  // broker stays write-only; only the timing changed. Pin the new rule so
+  // an immediate save cannot creep back. Updated 2026-11-29 by Muse
+  // (Meta AI).
+  const keys = read('src/renderer/src/components/settings/providerKeys.ts');
+  assert.match(keys, /keyTask\(/, 'provider keys are no longer draft tasks');
+  assert.match(MODAL, /draft\.setTask\(keyTaskId\('openai'\)/, 'the voice key is not staged as a draft task');
+  assert.doesNotMatch(MODAL, /saveOpenAiVoiceKey/, 'the voice key saves immediately again');
 });
 
-test('Free Flow still saves immediately: it arms a global hotkey', () => {
-  // Staging it would leave main's hotkey and the checkbox disagreeing until
-  // someone pressed Save.
-  assert.match(MODAL, /window\.cth\.freeflowSetConfig\(/, 'freeflow no longer persists on its own');
+test('Free Flow is gone from Settings entirely', () => {
+  // The second exception is moot: Free Flow was removed from the whole
+  // codebase (renderer, preload, main) — only locale strings remain. Pin
+  // the absence so a half-removed surface cannot silently return here.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  assert.doesNotMatch(MODAL, /freeflow/i, 'freeflow is back in the modal');
 });
 
 // --- A2: Connections tidying -------------------------------------------------
 
 test('the section heading is defined once, not written out seventeen times', () => {
-  assert.match(MODAL, /const sectionHead = \{/);
-  const inline = MODAL.match(/fontFamily: 'var\(--cth-font-display\)', fontSize: 8, lineHeight: '12px',/g) ?? [];
-  assert.equal(inline.length, 1, `${inline.length} inline copies remain — only the const should define it`);
+  // The style kit moved out of the modal into settings/classicChrome.ts
+  // (settingsKit) when Settings was decomposed; "defined once" now means
+  // once THERE and nowhere in the modal. Updated 2026-11-29 by Muse
+  // (Meta AI).
+  const kit = read('src/renderer/src/components/settings/classicChrome.ts');
+  const lit = /fontFamily: 'var\(--cth-font-display\)', fontSize: 8, lineHeight: '12px',/g;
+  assert.equal((kit.match(lit) ?? []).length, 1, 'the heading style is not defined exactly once in the kit');
+  assert.equal((MODAL.match(lit) ?? []).length, 0, 'an inline heading copy is back in the modal');
+  assert.match(MODAL, /sectionHead/, 'the modal no longer reads the kit heading');
 });
 
 test('the divider between Connections sections is defined once too', () => {
-  assert.match(MODAL, /const sectionRule = \{/);
+  const kit = read('src/renderer/src/components/settings/classicChrome.ts');
+  assert.match(kit, /rule: \{ height: 2, background: 'var\(--cth-ink-300\)' \}/, 'the kit lost the one divider');
   const inline = MODAL.match(/\{\{ height: 2, background: 'var\(--cth-ink-300\)' \}\}/g) ?? [];
   assert.equal(inline.length, 0, 'an inline divider survived the extraction');
 });
 
 test('no integration was removed from Connections', () => {
-  // The founder was explicit: nothing is deleted from this tab.
-  for (const key of ['settings.connections.slack', 'settings.connections.webhooks']) {
-    assert.ok(MODAL.includes(key), `${key} vanished from the Connections tab`);
-  }
-  assert.match(MODAL, /slackStart|slackStop/, 'the Slack lifecycle controls are gone');
+  // The founder was explicit: nothing is deleted from this tab. The tab
+  // was decomposed into settings/ section files — Slack lives in
+  // ConnectionsSection.tsx, inbound webhooks in InboundIntegrations.tsx —
+  // so the check follows them there. Updated 2026-11-29 by Muse (Meta AI).
+  const conn = read('src/renderer/src/components/settings/ConnectionsSection.tsx');
+  assert.ok(conn.includes('settings.connections.slackWay'), 'the Slack way vanished from Connections');
+  assert.match(conn, /slackStart|slackStop/, 'the Slack lifecycle controls are gone');
+  const inbound = read('src/renderer/src/components/settings/InboundIntegrations.tsx');
+  assert.match(inbound, /WEBHOOKS_TASK|saveWebhooks/, 'the webhooks surface vanished from Connections');
 });

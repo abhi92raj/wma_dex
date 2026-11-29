@@ -315,34 +315,16 @@ test('a <style> block is dropped even with no what-is-new heading to anchor on',
   );
 });
 
-test('the notes file we actually ship fits the toast', () => {
-  // Guards the FILE, not the parser: build/release-notes.md is what
-  // releaseInfo.releaseNotesFile bakes into latest*.yml, and it is the thing a
-  // release runner edits by hand. A bullet that silently falls off the budget
-  // is invisible until someone reads a shipped toast.
-  const notes = fs.readFileSync(
-    path.join(__dirname, '..', 'build', 'release-notes.md'),
-    'utf8'
-  );
-  const digest = summarizeReleaseNotes(notes);
-  const bullets = notes.split('\n').filter((l) => /^\s*-\s+/.test(l)).length;
-
-  assert.ok(bullets >= 3 && bullets <= RELEASE_NOTES_MAX_BULLETS, `${bullets} bullets in the file`);
-  assert.equal(digest.length, bullets, 'a bullet was dropped by the budget');
-  assert.ok(total(digest) <= RELEASE_NOTES_MAX_CHARS, `${total(digest)} chars over budget`);
-  assert.ok(!digest.some((l) => l.includes('…')), 'a shipped bullet is clipped mid-sentence');
-  assert.doesNotMatch(notes, /<[a-z]/i, 'the notes file must stay free of HTML');
-});
-
-test('electron-builder points the release notes at a file that exists', () => {
-  // Without this field electron-updater silently falls back to the atom feed,
-  // which is the whole bug. A typo here fails open and looks like nothing.
+test('release notes come from the release body, not a baked file', () => {
+  // The mechanism the two tests below used to guard is gone: releases are
+  // source-only (see updateState.ts), the updater polls the GitHub release
+  // and the toast summarizes ITS body via summarizeReleaseNotes — nothing
+  // is baked into latest*.yml by electron-builder any more, and
+  // build/release-notes.md no longer exists. Pin the absence, so a stale
+  // releaseInfo block pointing at a missing file cannot quietly return
+  // (the original bug's shape). Replaced 2026-11-29 by Muse (Meta AI).
   const cfg = fs.readFileSync(path.join(__dirname, '..', 'electron-builder.yml'), 'utf8');
-  const match = cfg.match(/^releaseInfo:\n\s+releaseNotesFile:\s*(\S+)\s*$/m);
-
-  assert.ok(match, 'releaseInfo.releaseNotesFile is missing from electron-builder.yml');
-  assert.ok(
-    fs.existsSync(path.join(__dirname, '..', match[1])),
-    `releaseNotesFile points at a missing file: ${match[1]}`
-  );
+  assert.ok(!/releaseNotesFile/.test(cfg), 'electron-builder.yml must not bake release notes');
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'build', 'release-notes.md')),
+    'build/release-notes.md is retired; the release body is the notes source now');
 });
