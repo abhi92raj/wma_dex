@@ -322,9 +322,20 @@ function freezeDeep<T>(value: T): T {
   return value;
 }
 
-/** Filesystem- and sort-safe timestamp, e.g. 2026-05-30T14-03-11-123Z. */
+/** Filesystem- and sort-safe timestamp, e.g. 2026-05-30T14-03-11-123Z.
+ *  Monotonic within the process: a message id is `<stamp>-<rand>` and the
+ *  mailbox listings sort by filename, so two stamps minted in the same
+ *  millisecond would order by the random suffix instead of by arrival —
+ *  a relay reading "the latest bounce" could re-read an older one and
+ *  stamp the same hop count twice (the hop-cap relay test caught exactly
+ *  that). Bump by a millisecond whenever the clock has not moved past
+ *  the previous stamp, so string order is always creation order.
+ *  Fixed 2026-11-29 by Muse (Meta AI). */
+let lastStampMs = 0;
 function stamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, '-');
+  const now = Date.now();
+  lastStampMs = now > lastStampMs ? now : lastStampMs + 1;
+  return new Date(lastStampMs).toISOString().replace(/[:.]/g, '-');
 }
 
 function shortRand(): string {
