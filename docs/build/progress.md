@@ -1133,3 +1133,54 @@ build:web 0 with the listener in the bundle; full suite 945/947 pass,
 new test). Not browser-verified from the sandbox: the two-window
 adoption wants a by-hand check with a detached window on the user's
 machine.
+
+### Orchestration simulation: allocation → work → skill audit → god — Muse (Meta AI), 2026-11-29
+
+At the user's ask — simulate the environment the browser drives and
+prove the whole flow: the god allocates, bots work individually and
+submit results, and a result carrying a skill that needs audit is
+routed to another bot BEFORE it reaches the god.
+
+Built in the QA workspace (~/workspace/wma-dex-qa/sim/, same standing
+as the qa-*/qc-* harnesses): `fakebin/fakecli`, a scripted stand-in
+CLI that plays whichever agent the harness spawns it as, using ONLY
+the real hive mechanics — identity from env (AGENT_ID/AGENT_DIR/
+HIVE_ROOT), work arriving as inbox mail, replies via its own outbox,
+temps started by writing spawn-requests/*.json. `sim-run.mjs` boots
+the real production server, onboards over the browser's WS RPC, and
+spawns the god with the identical pty:spawn call useHive.ts makes on
+floor load.
+
+RESULT: FULL FLOW PASS — 12/12 hops in ~6 seconds, each proven twice
+(the agents' event log + the artefacts on disk):
+god started → god allocated the job (spawn-request written) → worker
+request consumed → worker started → worker did the job and mailed
+its result → result delivered into the god's inbox → god routed it
+to an auditor (second spawn-request) → auditor request consumed →
+auditor started → auditor verified the result (marker + the correct
+total) and mailed Audit: PASS → verdict delivered to the god's inbox
+→ god accepted and wrote sim-final.json with the full chain.
+
+Two findings worth recording:
+- The god does not self-start on the server: the BROWSER spawns it
+  (pty:spawn with the god's hive identity). The first sim run sat
+  idle for exactly this reason; the driver now plays the browser's
+  role faithfully. No app change needed — that is the designed split.
+- The audit hop is a god behaviour built from existing mechanics
+  (spawn-requests, mail acts, capabilities in the brief), not a
+  separate hard-coded audit engine: the mechanics are now proven end
+  to end; with real engines, Michael's orchestration judgement makes
+  the same routing decision the scripted god made here.
+- Benign observation: the server log shows a doubled addWorktree
+  attempt per temp ("already exists"); the temps still start and the
+  flow is unaffected.
+
+The first pass also caught a bug in the sim DRIVER (a matcher passed
+the agent string instead of the event) — the flow had actually
+completed; the checker misread it. Fixed and re-run clean. No app
+code changed in this entry. Not a real-browser run: the sandbox
+cannot drive one against localhost (standing limit); everything the
+browser would show was exercised through the same WS/HTTP surface
+the browser itself uses, with scripted engines instead of live
+models — a real-model run remains a by-hand check on the user's
+machine.
