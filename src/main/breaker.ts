@@ -400,7 +400,12 @@ export class CircuitBreaker {
     if (typeof perAgentCap === 'number' && perAgentCap > 0 && input.sample) {
       const work = workTokens(input.sample);
       if (work > perAgentCap) {
-        return { tripping: true, reason: `token limit: ${work.toLocaleString()} work tokens over the agent cap of ${perAgentCap.toLocaleString()}`, cause: 'spend' };
+        // The total (work + cache reads) rides along: it is the figure the
+        // display shows, and a reason that names only the work count reads
+        // as a smaller spend than the agent actually caused. Restored
+        // 2026-11-29 (the breaker test pins it) by Muse (Meta AI).
+        const total = work + (typeof input.sample.cacheRead === 'number' && Number.isFinite(input.sample.cacheRead) && input.sample.cacheRead > 0 ? input.sample.cacheRead : 0);
+        return { tripping: true, reason: `token limit: ${work.toLocaleString()} work tokens over the agent cap of ${perAgentCap.toLocaleString()} (${total.toLocaleString()} total)`, cause: 'spend' };
       }
     }
     // (a) cost cap — floor total over cap, this agent is the biggest spender
