@@ -11,6 +11,7 @@ import { Icon } from './Icon';
 import { useIntegrityIssues } from './integrityIssues';
 import { GraphicsSetting } from './GraphicsSetting';
 import { isWebHost } from '@/api/hostKind';
+import { normalizeSeason, type Season } from '@/design/season';
 import { CodexFoldersSection } from './CodexFoldersSection';
 import { CodexMemorySwitches } from './settings/CodexMemorySwitches';
 import { ResponseStyleSection } from './ResponseStyleSection';
@@ -193,6 +194,20 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
     const next = !simpleMode;
     setSimpleMode(next);
     stage({ audience: next ? 'non-technical' : 'technical' } as Partial<HarnessConfig>);
+  };
+  // Theme (the season axis, design/season.ts): General, Halloween or the
+  // Kraken Village. Staged like everything else here; picking what is
+  // already on disk stages nothing (season.ts: only a person's own choice
+  // is stored). App.tsx mirrors the saved value into the live season.
+  const storedSeason: Season = normalizeSeason(config.seasonalTheme);
+  const [seasonPick, setSeasonPick] = useState<Season>(storedSeason);
+  const pickSeason = (next: Season): void => {
+    setSeasonPick(next);
+    setPending((prev) => {
+      const rest = { ...prev };
+      delete rest.seasonalTheme;
+      return next === storedSeason ? rest : { ...rest, seasonalTheme: next };
+    });
   };
   const [autoModeOn, setAutoModeOn] = useState<boolean>(cfgX.autoMode !== false);
   const toggleAutoMode = async () => {
@@ -682,6 +697,23 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             <PixelButton variant={simpleMode ? 'primary' : 'secondary'} size="sm" onClick={toggleSimpleMode}>
                               {simpleMode ? t('common.on') : t('common.off')}
                             </PixelButton>
+                          </div>
+                          {/* Theme: the season the office is dressed for. Every
+                              theme is reachable here — General, Halloween and
+                              the Kraken Village (Town Hall + a house per
+                              builder skill, scene/office/krakenVillage.ts). */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>Theme</span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                Dress the office: the general look, Halloween, or the Kraken Village — a harbour village where the orchestrator sits in the Town Hall and every builder has a house for their skill.
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                              <PixelButton variant={seasonPick === 'none' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('none')}>General</PixelButton>
+                              <PixelButton variant={seasonPick === 'halloween' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('halloween')}>Halloween</PixelButton>
+                              <PixelButton variant={seasonPick === 'kraken' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('kraken')}>Kraken Village</PixelButton>
+                            </div>
                           </div>
                           {/* Graphics: Auto, GPU or CPU only, from the next start. */}
                           {!isWebHost() && <GraphicsSetting />}
