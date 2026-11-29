@@ -626,3 +626,39 @@ Watch out:   Plain `npm install` will run `electron-rebuild` and break the web s
 Done:        Server typecheck fixed; `test:server` runner; security layer; PTY channel fix;
              scrollback buffer + replay.
 Verified:    `npm run test:server` 17/17 (re-confirmed in the session above).
+
+## Cast varies with the theme + original-app review — 2026-11-29 (Muse (Meta AI), 2026-11-29)
+
+**Original app reviewed (upstream chaitanyagiri/munder-difflin, read-only):**
+its `src/renderer/src/scene/office/` and `src/renderer/src/design/` folders
+are file-for-file identical in size to abhi92raj/wma — one cast, one map,
+one season (Halloween), costumes for Halloween only, café lines keyed by
+speaker alone, no skin.ts. Nothing further exists upstream to port on
+themes or characters. The designed-for extension point is real, though:
+castRoster.ts and themeRegistry.ts both anticipate another "show" with
+its own cast.
+
+**Built (wma_dex, this batch):**
+- `src/renderer/src/scene/office/seasonCast.ts` — a persona for every one
+  of the 15 cast members under every season (title + one line of flavour).
+  Halloween personas ARE the costumes (Michael the Vampire, Dwight the
+  Scarecrow); Kraken personas are the village roles from krakenGear /
+  krakenVillage (Michael = Harbourmaster of the Town Hall, Angela =
+  Keeper of the Pearl Archive, Phyllis = Innkeeper of the Kraken's Rest);
+  Winter (Stanley the Hibernator, Creed the Yeti) and Spring (Pam the
+  Painter of Blossoms, Creed promoted to Scarecrow) match seasonDress.
+  Season 'none' returns null — the plain cast, as shipped.
+- `CharacterPicker.tsx` — under an active season each cast tile shows the
+  persona as a sub-line under the name and the flavour line as tooltip;
+  portraits already repaint per season, so who you pick is who the floor
+  shows. New optional `sub` prop on Tile; other tile groups untouched.
+- Verified: `test/themes-and-skills.test.cjs` 6/6 (new test pins a persona
+  for all 15 × 4 seasons, agreement with CAST_GEAR and the costumes, and
+  the picker wiring); typecheck 0; build:web 0 with "Harbourmaster of the
+  Town Hall", "The Hibernator", "Painter of Blossoms" and "The Vampire"
+  confirmed in the built bundle. Not browser-verified from the sandbox
+  (same standing limit); the picker persona line wants a by-hand look.
+
+Still open from the theme thread: in-office Pixi floor decor exists only
+for Halloween (SeasonDecor/seasonPlan) — Kraken/Winter/Spring floor props
+and the painted Kraken village floor map remain the next decor job.
