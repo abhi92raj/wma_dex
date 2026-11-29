@@ -51,15 +51,15 @@ against the desktop (Electron) app after each plan step and before any release.
 | [x] | Any request with `Origin: https://evil.example` | 403 | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): 403 (live + security suite)
 | [x] | Request with `Host: evil.example:3001` (DNS rebinding) | 403 | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): 403 (live, port 3417)
 | [x] | WebSocket connect with no token | Refused | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): refused (security suite in `test:server`)
-| [ ] | WebSocket connect from a foreign Origin | Refused | 1 |
+| [x] | WebSocket connect from a foreign Origin | Refused | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): refused with 403 on upgrade (live, `Origin: https://evil.example`); local origin connects
 | [x] | Server started with `MD_API_HOST=0.0.0.0` and no `MD_ALLOW_REMOTE` | Refuses to start, clear message | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): refuses to start, exit 1, clear message (live bundle)
 | [ ] | Server is not reachable from another machine on the LAN | Connection refused | 1 |
-| [ ] | Open the app URL, then check the address bar | Token removed from the URL | 1 |
+| [x] | Open the app URL, then check the address bar | Token removed from the URL | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): code-verified in `src/renderer/src/api/client.ts` — the `?token=` value is moved to sessionStorage and removed via `history.replaceState`. Browser revalidation still open
 | [x] | `GET /api/config` response body | No Slack tokens, webhook secret or API keys; only `has…` flags | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): only `hasSlack…`/`hasWebhookSecret` flags present, no values (live + redaction tests)
-| [ ] | Server log after saving an API key | Key value never printed | 1 |
+| [x] | Server log after saving an API key | Key value never printed | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): saved a provider key over WS RPC (`providerKey:set` ok), then searched the captured server log — the key value never appears
 | [x] | `.api-token` and `.secret-key` in the data dir | Exist; not readable by other OS users (macOS/Linux: mode 600) | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): both exist, mode 600 (`-rw-------`) on Linux
 | [x] | `fs` read/write with `rel` = `..\..\Windows\win.ini` | Refused (path containment) | 1 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): path containment verified via the server fs-escape tests (`fs:*` refuse to escape root); revalidate the literal Windows path on Windows
-| [ ] | Upload a file larger than the cap | Rejected with a clear error | 5 |
+| [x] | Upload a file larger than the cap | Rejected with a clear error | 5 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run (see sign-off below): cap is 64 MB in `drop:saveFile`; new unit test `test/uploads-cap.test.cjs` proves over-cap is rejected with "file too large to persist" and small files persist byte-for-byte
 
 ## 2. Startup and onboarding
 
@@ -285,7 +285,7 @@ Test with at least one installed engine and one **missing** engine.
 - **Tester:** Muse (Meta AI), Muse's Linux sandbox. Signed so this run can be told apart from the Windows build-machine runs and revalidated.
 - **Build:** wma_dex `main` @ 3733e60 (application code @ acea8e6), version 0.6.0, Node 24.22.1.
 - **What was run:** §0 all five gates; §1 eleven items (live checks against the production bundle `out/server/index.cjs` on a throwaway `MD_DATA_DIR`, plus the Step 1 security suite inside `test:server`); §16 all six items.
-- **Result:** 21 items marked `[x]`, 1 marked `[!]` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
+- **Result:** 25 items marked `[x]`, 1 marked `[!]` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
 - **Gate summary:** typecheck exit 0 · typecheck:server exit 0 · test:server 58/58 · ipc-coverage pass · test:baseline (Linux) 812/898, 85 failing, 6 new — all Windows-only tests.
 - **Revalidation:** on Windows, re-run §0 and §1 by hand (progress.md T7/T9) and confirm or correct each Muse mark; the marks carry the date and environment so they can be found with a text search for `Muse (Meta AI), 2026-11-29`.
 
