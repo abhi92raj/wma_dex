@@ -2,7 +2,7 @@
 
 > **Generated file — do not edit.** Source: `BUILD.md` and `docs/build/*.md`.
 > Regenerate with `npm run docs:bundle`.
-> Generated: 2026-11-28. Status is only as fresh as `progress.md` was at that time.
+> Generated: 2026-11-29. Status is only as fresh as `progress.md` was at that time.
 >
 > **For an LLM reading this:** Part 2 (project brief) contains hard rules you must follow.
 > Part 3 (progress) says what is already done. Work on one step at a time, as asked by the user.
@@ -457,6 +457,48 @@ Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
 
+#### 2026-11-29 — isolated worker lifecycle check
+Done:        Exercised the browser worker queue with local Node fake CLIs in the throwaway hive. A worker
+             that exited without `act:"done"` was reported idle and archived; a worker that wrote a valid
+             `act:"done"` message delivered it to god and was archived as complete. No source repo or
+             real engine was used. Restarted the app with `MD_NO_GOD=1` so opening the browser cannot auto-
+             start Michael during this isolated run.
+Verified:    Fake worker queue/lifecycle observed in hive log; request files moved to `.done`; app health,
+             shell, and `/api/pty/list` returned 200, 200, and zero live PTYs.
+Not verified:No full unit/server suite run. The earlier demo startup log recorded an attempted write to the
+             user's `~/.claude.json` that the host blocked with `EPERM`; no active PTYs were present on
+             review. The current demo process is guarded by `MD_NO_GOD=1`.
+Next:        Step 7.1: measure the installed `node-pty` and `better-sqlite3` ABIs, then implement and verify
+             side-by-side Node/Electron binaries. D22 inbound integration port remains a user decision.
+
+#### 2026-11-28 — worker paths and home validation
+Done:        Server workers now reject relative request folders, use the first existing registered repo,
+             create missing hive project folders through the shared guard, and refuse clones whose source
+             folder vanished. Cloning a non-Git folder creates a private worker folder. Browser home setup
+             and home changes expand `~` and refuse relative paths before creating or saving anything.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `diff --check` ✓.
+Not verified:No live worker spawn was attempted; no app tests were run.
+Next:        Continue the remaining browser path and lifecycle parity review; run a fake-CLI worker flow when
+             runtime validation is explicitly requested.
+
+#### 2026-11-28 — server workers and heartbeat
+Done:        Added `src/server/workerManager.ts` for local spawn-request queues, regular/clone workers,
+             concurrency/token/idle limits, done detection, safe archival, worktree preservation, and
+             Workers IPC. Shutdown finalizes live workers; startup archives stale temp workers and reports
+             interrupted jobs to god while preserving their folders. Office lifecycle starts/stops it.
+             The server now arms heartbeat missions with
+             adaptive quiet-floor checks and actionable inbox detection, and seeds the disabled heartbeat
+             row once like desktop. Ephemeral requests fail clearly if the engine is missing; there is no
+             auto-install path.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `diff --check` ✓. Isolated app shell + health return
+             HTTP 200 on 127.0.0.1:3311 with temp data and throwaway hive; no tests or agent checks run.
+Not verified:Worker lifecycle and heartbeat against a browser hive; no real agent was started.
+Next:        Run an isolated fake-CLI worker lifecycle check; then wire the desktop Slack/inbound behavior
+             into the shared server path when D22 is approved.
+Watch out:   The worker port intentionally excludes Slack/inbound callbacks. It preserves worktrees after
+             worker finish/reap and reports interrupted jobs on server restart; it does not yet mirror
+             desktop's integration reports or preserved-tree GC. Runtime worker checks remain unrun.
+
 #### 2026-11-28 — continue session: uploads + inbound stand-ins
 Done:        Uploads (D21): `src/main/ipc/uploads.ts` (drop:saveFile verbatim), renderer
              `components/fileAttachments.ts` used by composer drop, paste and terminal drop (same shell
@@ -466,9 +508,39 @@ Done:        Uploads (D21): `src/main/ipc/uploads.ts` (drop:saveFile verbatim), 
 Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new; 814/922) | test:server ✓ 58/58 |
              build ✓ | build:web ✓ | check:links ✓. Headless Edge on start:web: upload saves exact bytes,
              Slack/webhook status shapes, clean console.
-Left:        Port of Slack/webhooks/Telegram/trigger history (D22, needs the user's go-ahead); server
-             schedulers (missions, context timers, ephemeral workers, agent sleep/wake); dual-ABI native
-             modules (7.1, B-ENV-4); real-engine onboarding check (needs the user's OK).
+Left:        Port of Slack/webhooks/Telegram/trigger history (D22, needs the user's go-ahead); dual-ABI
+             native modules (7.1, B-ENV-4); real-engine onboarding check (needs the user's OK).
+
+#### 2026-11-28 — server scheduler session
+Done:        `src/server/index.ts` now arms recurring dispatch/compact missions and context-trigger timers
+             with the office lifecycle. Mission config writes re-arm schedules; context last-run times
+             persist in the server KV store. Both timer groups and config watchers stop with the office.
+             Heartbeat missions remain unarmed because their adaptive quiet-floor and agent wake behavior
+             depends on desktop-only lifecycle code; enabled heartbeat configs are logged clearly.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `build` ✓ | `build:web` ✓; source diff reviewed.
+Not verified:Runtime scheduler behavior in a browser/server; no scheduler tests or manual timing checks run.
+Next:        Finish server lifecycle support for ephemeral workers and agent sleep/wake. Heartbeat requires
+             a faithful web lifecycle implementation before it can be enabled here.
+Watch out:   Browser context timers broadcast the existing `trigger:context` event. The UI still makes
+             agent-specific decisions; actual agent wake/sleep remains unavailable on the server.
+
+#### 2026-11-28 — server agent demand session
+Done:        Server office now runs the shared `AgentDemand` idle/wake controller. It records terminal
+             output activity, wakes sleeping agents when hive demand arrives, and only sleeps after a
+             browser terminal probe explicitly confirms the screen is safe. The spawner preserves an
+             in-memory resume recipe while sleeping and broadcasts the shared `hive:agentSpawned` card
+             on wake. Probe replies are wired through `terminal:probe:reply`.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓. App shell + health return HTTP 200 on the isolated
+             server at 127.0.0.1:3311; it uses a temp data dir + throwaway hive and has no agents.
+             No tests or live agent checks run.
+Not verified:Sleep/wake against a real CLI. A sleeping agent's recipe rebuilds from the durable roster
+             after a server restart, but that restart recovery has not been exercised end to end.
+Next:        Port the ephemeral worker request watcher without Slack-specific callbacks; then make
+             heartbeat behavior faithful to quiet-floor and worker wake rules.
+Watch out:   On the first restart, the temp config inherited the default `C:\Users\abhis\HarnessAgents`
+             home and `ensureHive` failed with EPERM while writing `hive/bin/cth-hook.cjs`; no agents
+             started. The temp config now points at the throwaway hive. Do not use the default home for
+             this isolated run. The current app instance is running the latest code.
 
 #### 2026-11-28 — review of the other agent's 4.4.5/4.4.6 + finish session
 Reviewed:    4.4.6 (agentSetup/codex registrars + adapters) and 4.4.5 (config/providerKey/customSecret/
@@ -883,56 +955,18 @@ git log --oneline -10 ; git diff --stat HEAD~1
 ## Repo map — where things are (read this instead of scanning)
 
 > **Generated by `tools/gen-repo-map.cjs` — do not edit.** Regenerate: `npm run docs:map`.
-> Generated 2026-11-28 at commit `43d8769`.
+> Generated 2026-11-29 at commit `unknown`.
 > Line numbers drift as code changes — confirm with a search before editing.
 
 ### 1. Source directories
 
 | Directory | Files | Lines |
 |---|---:|---:|
-| `src/core/` | 23 | 4,344 |
-| `src/main/` | 132 | 45,968 |
-| `src/preload/` | 3 | 1,965 |
-| `src/renderer/src (root files)` | 2 | 787 |
-| `src/renderer/src/api/` | 2 | 529 |
-| `src/renderer/src/components/` | 163 | 31,917 |
-| `src/renderer/src/design/` | 5 | 508 |
-| `src/renderer/src/hooks/` | 14 | 3,282 |
-| `src/renderer/src/i18n/` | 4 | 265 |
-| `src/renderer/src/ide/` | 27 | 5,210 |
-| `src/renderer/src/integrations/` | 1 | 174 |
-| `src/renderer/src/markdown/` | 4 | 323 |
-| `src/renderer/src/realtime/` | 9 | 2,549 |
-| `src/renderer/src/scene/` | 26 | 7,549 |
-| `src/renderer/src/store/` | 10 | 2,666 |
-| `src/renderer/src/terminal/` | 4 | 224 |
-| `src/server/` | 17 | 3,183 |
-| `src/shared/` | 131 | 19,006 |
 
 ### 2. Biggest source files (never read these whole — use the indexes below)
 
 | Lines | File |
 |---:|---|
-| 7652 | `src/main/index.ts` |
-| 5594 | `src/main/hive.ts` |
-| 2002 | `src/renderer/src/scene/office/OfficeFloor.tsx` |
-| 1936 | `src/preload/cthApi.ts` |
-| 1735 | `src/renderer/src/hooks/useHive.ts` |
-| 1454 | `src/renderer/src/components/CommandCenterPanel.tsx` |
-| 1445 | `src/renderer/src/components/terminalPool.ts` |
-| 1435 | `src/renderer/src/store/store.ts` |
-| 1392 | `src/renderer/src/ide/IdePanel.tsx` |
-| 1346 | `src/main/config.ts` |
-| 1280 | `src/renderer/src/components/SettingsModal.tsx` |
-| 1251 | `src/renderer/src/components/AddAgentModal.tsx` |
-| 1194 | `src/main/pty.ts` |
-| 1166 | `src/renderer/src/components/FullscreenTerminal.tsx` |
-| 1098 | `src/core/gitSafe.ts` |
-| 1073 | `src/main/reflect.ts` |
-| 1036 | `src/renderer/src/components/integrations/IntegrationsScreen.tsx` |
-| 992 | `src/renderer/src/scene/office/Character.ts` |
-| 972 | `src/main/git.ts` |
-| 956 | `src/renderer/src/scene/office/portraitArt.ts` |
 
 ### 3. `src/main/index.ts` — IPC handlers by group (52 handlers)
 
@@ -991,70 +1025,70 @@ Find a method: `Select-String src/preload/index.ts -Pattern "^\s+<methodName>\s*
 
 | Method | Path | Where |
 |---|---|---|
-| GET | `/api/config` | src/server/routes.ts:78 |
-| PATCH | `/api/config` | src/server/routes.ts:80 |
-| POST | `/api/config/harness-home` | src/server/routes.ts:96 |
-| GET | `/api/office/status` | src/server/routes.ts:108 |
-| POST | `/api/config/folder-state` | src/server/routes.ts:112 |
-| GET | `/api/providers` | src/server/routes.ts:125 |
-| GET | `/api/pty/list` | src/server/routes.ts:137 |
-| POST | `/api/pty/write` | src/server/routes.ts:141 |
-| POST | `/api/pty/resize` | src/server/routes.ts:146 |
-| POST | `/api/pty/kill` | src/server/routes.ts:151 |
-| POST | `/api/pty/spawn` | src/server/routes.ts:156 |
-| POST | `/api/pty/redraw` | src/server/routes.ts:169 |
-| GET | `/api/pty/:id/scrollback` | src/server/routes.ts:174 |
-| GET | `/api/hive/registry` | src/server/routes.ts:184 |
-| GET | `/api/hive/tasks` | src/server/routes.ts:188 |
-| GET | `/api/hive/board` | src/server/routes.ts:192 |
-| GET | `/api/hive/log` | src/server/routes.ts:196 |
-| GET | `/api/hive/messages/:agentId` | src/server/routes.ts:201 |
-| GET | `/api/hive/memory/:agentId` | src/server/routes.ts:205 |
-| POST | `/api/hive/dispatch` | src/server/routes.ts:209 |
-| POST | `/api/hive/task` | src/server/routes.ts:222 |
-| PATCH | `/api/hive/task/:taskId` | src/server/routes.ts:238 |
-| DELETE | `/api/hive/task/:taskId` | src/server/routes.ts:254 |
-| POST | `/api/hive/agent/:agentId/role` | src/server/routes.ts:258 |
-| POST | `/api/hive/agent/:agentId/rename` | src/server/routes.ts:263 |
-| POST | `/api/hive/agent/:agentId/hold` | src/server/routes.ts:268 |
-| GET | `/api/memory/status` | src/server/routes.ts:279 |
-| POST | `/api/memory/search` | src/server/routes.ts:283 |
-| GET | `/api/knowledge/status` | src/server/routes.ts:294 |
-| POST | `/api/knowledge/search` | src/server/routes.ts:298 |
-| GET | `/api/knowledge/docs` | src/server/routes.ts:311 |
-| POST | `/api/knowledge/ingest-text` | src/server/routes.ts:315 |
-| POST | `/api/knowledge/ingest-file` | src/server/routes.ts:320 |
-| DELETE | `/api/knowledge/doc/:docId` | src/server/routes.ts:325 |
-| GET | `/api/telemetry/snapshot` | src/server/routes.ts:335 |
-| GET | `/api/telemetry/spans/:agentId` | src/server/routes.ts:339 |
-| GET | `/api/observability/activity` | src/server/routes.ts:349 |
-| GET | `/api/observability/tasks/:taskId/trace` | src/server/routes.ts:359 |
-| GET | `/api/observability/communications` | src/server/routes.ts:363 |
-| GET | `/api/observability/failures` | src/server/routes.ts:367 |
-| GET | `/api/observability/usage` | src/server/routes.ts:371 |
-| GET | `/api/agents/templates` | src/server/routes.ts:381 |
-| POST | `/api/agents/templates` | src/server/routes.ts:385 |
-| DELETE | `/api/agents/templates/:id` | src/server/routes.ts:389 |
-| GET | `/api/orchestration/graph` | src/server/routes.ts:393 |
-| POST | `/api/orchestration/task/:taskId/retry` | src/server/routes.ts:397 |
-| POST | `/api/orchestration/task/:taskId/request-approval` | src/server/routes.ts:413 |
-| POST | `/api/orchestration/task/:taskId/approval` | src/server/routes.ts:421 |
-| POST | `/api/git/status` | src/server/routes.ts:449 |
-| POST | `/api/git/log` | src/server/routes.ts:455 |
-| POST | `/api/git/branches` | src/server/routes.ts:461 |
-| POST | `/api/git/diff` | src/server/routes.ts:467 |
-| POST | `/api/fs/list` | src/server/routes.ts:484 |
-| POST | `/api/fs/read` | src/server/routes.ts:490 |
-| POST | `/api/fs/write` | src/server/routes.ts:496 |
-| POST | `/api/fs/search` | src/server/routes.ts:502 |
-| GET | `/api/db/command-history` | src/server/routes.ts:514 |
-| POST | `/api/db/command-history` | src/server/routes.ts:520 |
-| GET | `/api/version` | src/server/index.ts:566 |
+| GET | `/api/config` | src/server/routes.ts:80 |
+| PATCH | `/api/config` | src/server/routes.ts:82 |
+| POST | `/api/config/harness-home` | src/server/routes.ts:107 |
+| GET | `/api/office/status` | src/server/routes.ts:123 |
+| POST | `/api/config/folder-state` | src/server/routes.ts:127 |
+| GET | `/api/providers` | src/server/routes.ts:140 |
+| GET | `/api/pty/list` | src/server/routes.ts:152 |
+| POST | `/api/pty/write` | src/server/routes.ts:156 |
+| POST | `/api/pty/resize` | src/server/routes.ts:161 |
+| POST | `/api/pty/kill` | src/server/routes.ts:166 |
+| POST | `/api/pty/spawn` | src/server/routes.ts:171 |
+| POST | `/api/pty/redraw` | src/server/routes.ts:184 |
+| GET | `/api/pty/:id/scrollback` | src/server/routes.ts:189 |
+| GET | `/api/hive/registry` | src/server/routes.ts:199 |
+| GET | `/api/hive/tasks` | src/server/routes.ts:203 |
+| GET | `/api/hive/board` | src/server/routes.ts:207 |
+| GET | `/api/hive/log` | src/server/routes.ts:211 |
+| GET | `/api/hive/messages/:agentId` | src/server/routes.ts:216 |
+| GET | `/api/hive/memory/:agentId` | src/server/routes.ts:220 |
+| POST | `/api/hive/dispatch` | src/server/routes.ts:224 |
+| POST | `/api/hive/task` | src/server/routes.ts:237 |
+| PATCH | `/api/hive/task/:taskId` | src/server/routes.ts:253 |
+| DELETE | `/api/hive/task/:taskId` | src/server/routes.ts:269 |
+| POST | `/api/hive/agent/:agentId/role` | src/server/routes.ts:273 |
+| POST | `/api/hive/agent/:agentId/rename` | src/server/routes.ts:278 |
+| POST | `/api/hive/agent/:agentId/hold` | src/server/routes.ts:283 |
+| GET | `/api/memory/status` | src/server/routes.ts:294 |
+| POST | `/api/memory/search` | src/server/routes.ts:298 |
+| GET | `/api/knowledge/status` | src/server/routes.ts:309 |
+| POST | `/api/knowledge/search` | src/server/routes.ts:313 |
+| GET | `/api/knowledge/docs` | src/server/routes.ts:326 |
+| POST | `/api/knowledge/ingest-text` | src/server/routes.ts:330 |
+| POST | `/api/knowledge/ingest-file` | src/server/routes.ts:335 |
+| DELETE | `/api/knowledge/doc/:docId` | src/server/routes.ts:340 |
+| GET | `/api/telemetry/snapshot` | src/server/routes.ts:350 |
+| GET | `/api/telemetry/spans/:agentId` | src/server/routes.ts:354 |
+| GET | `/api/observability/activity` | src/server/routes.ts:364 |
+| GET | `/api/observability/tasks/:taskId/trace` | src/server/routes.ts:374 |
+| GET | `/api/observability/communications` | src/server/routes.ts:378 |
+| GET | `/api/observability/failures` | src/server/routes.ts:382 |
+| GET | `/api/observability/usage` | src/server/routes.ts:386 |
+| GET | `/api/agents/templates` | src/server/routes.ts:396 |
+| POST | `/api/agents/templates` | src/server/routes.ts:400 |
+| DELETE | `/api/agents/templates/:id` | src/server/routes.ts:404 |
+| GET | `/api/orchestration/graph` | src/server/routes.ts:408 |
+| POST | `/api/orchestration/task/:taskId/retry` | src/server/routes.ts:412 |
+| POST | `/api/orchestration/task/:taskId/request-approval` | src/server/routes.ts:428 |
+| POST | `/api/orchestration/task/:taskId/approval` | src/server/routes.ts:436 |
+| POST | `/api/git/status` | src/server/routes.ts:464 |
+| POST | `/api/git/log` | src/server/routes.ts:470 |
+| POST | `/api/git/branches` | src/server/routes.ts:476 |
+| POST | `/api/git/diff` | src/server/routes.ts:482 |
+| POST | `/api/fs/list` | src/server/routes.ts:499 |
+| POST | `/api/fs/read` | src/server/routes.ts:505 |
+| POST | `/api/fs/write` | src/server/routes.ts:511 |
+| POST | `/api/fs/search` | src/server/routes.ts:517 |
+| GET | `/api/db/command-history` | src/server/routes.ts:529 |
+| POST | `/api/db/command-history` | src/server/routes.ts:535 |
+| GET | `/api/version` | src/server/index.ts:789 |
 
 ### 10. Tests
 
-- 119 unit test files: `test/*.test.cjs` (gate: `npm run test:baseline`). Find tests for a module: `Select-String test/*.cjs -Pattern "<module>" -List`.
-- 13 server test files: `test/server-agent-spawn.test.mjs`, `test/server-api.test.mjs`, `test/server-data.test.mjs`, `test/server-files-config.test.mjs`, `test/server-hive.test.mjs`, `test/server-inbound-standins.test.mjs`, `test/server-integrations.test.mjs`, `test/server-observability-persist.test.mjs`, `test/server-onboarding.test.mjs`, `test/server-pty.test.mjs`, `test/server-security.test.mjs`, `test/server-static.test.mjs`, `test/server-uploads.test.mjs` (`npm run test:server`, filter with `MD_TEST_FILTER`).
+- 0 unit test files: `test/*.test.cjs` (gate: `npm run test:baseline`). Find tests for a module: `Select-String test/*.cjs -Pattern "<module>" -List`.
+- 0 server test files:  (`npm run test:server`, filter with `MD_TEST_FILTER`).
 
 ---
 

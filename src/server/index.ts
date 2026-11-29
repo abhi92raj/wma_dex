@@ -24,12 +24,18 @@ import { registerIntegrationsIpc } from '../main/ipc/integrations';
 import { UsageLimits, engineEnv } from '../main/usageLimits';
 import { shellPathReady } from '../main/shellEnv';
 import { readWorktreeBase } from '../core/worktreeBase';
-import { mergeSavedMissions } from '../main/automationArming';
+import { createMissionScheduler, mergeSavedMissions, startArmingWatch, type ArmingWatch } from '../main/automationArming';
+import { createContextTriggerTimer, type ContextAction } from '../core/contextTriggerTimer';
+import { AgentDemand } from '../core/agentDemand';
+import { TerminalProbes } from '../main/ptySubmit';
+import { DEFAULT_CONTEXT_TRIGGER, type ContextRule } from '../shared/triggers';
 import { nextContextTrigger } from '../shared/contextTrigger';
+import { isTempReceiver } from '../shared/responder';
+import { wakesReceiver } from '../shared/hiveNudge';
 import { officePaths } from '../core/paths';
 import { homedir, tmpdir } from 'node:os';
 import { isLoopbackHost } from './security';
-import { cpSync, existsSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep, dirname } from 'node:path';
 
 import { HttpApi } from './httpApi';
@@ -45,6 +51,7 @@ import { registerHiveIpc } from '../main/ipc/hive';
 import { registerControlIpc } from '../main/ipc/control';
 import { RosterStore } from '../main/roster';
 import { createServerAgentSpawner, type ServerAgentSpawner } from './agentSpawn';
+import { createServerWorkerManager } from './workerManager';
 import { registerFilesIpc } from '../main/ipc/files';
 import { revealInFileManager } from './osOpen';
 import { registerWebOnlyIpc } from './webOnlyIpc';
@@ -55,7 +62,7 @@ import { createWebHost } from './webHost';
 import { registerAllRoutes, redactConfig, type RouteDeps } from './routes';
 
 import { PtyManager } from '../main/pty';
-import { readConfig, writeConfig, onConfigWritten, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, ensureHarnessHome, type HarnessConfig } from '../main/config';
+import { readConfig, writeConfig, onConfigWritten, configFileStamp, HEARTBEAT_MISSION, setAgentMcp, setAgentSkillOff, setAgentCodexMemory, saveAvatar, deleteAvatar, ensureHarnessHome, type HarnessConfig, type ScheduledMission } from '../main/config';
 import { folderState, expandTilde } from '../main/fs';
 import { removeCodexMemory } from '../main/codexMemory';
 import * as integrations from '../main/integrations';
@@ -214,6 +221,49 @@ async function main(): Promise<void> {
     });
   });
   let agentSpawner: ServerAgentSpawner | null = null;
+  const ptyToAgent = new Map<string, string>();
+  const roster = new RosterStore(() => readConfig().harnessHome);
+  const terminalProbes = new TerminalProbes();
+  const agentDemand = new AgentDemand({
+    running: (id) => [...ptyToAgent].some(([ptyId, agentId]) => agentId === id && ptyManager.info(ptyId) !== null),
+    start: async (id) => {
+      if (!agentSpawner) throw new Error('agent spawner is not ready');
+      await agentSpawner.wakeAgent(id);
+    },
+    stop: (id) => {
+      if (!agentSpawner) throw new Error('agent spawner is not ready');
+      const result = agentSpawner.sleepAgent(id);
+      if (!result.ok) throw new Error(result.error ?? `${id} could not sleep`);
+    },
+    exempt: (id) => {
+      const a = hive.registry().agents[id];
+      return !a || id === hive.registry().godId || a.isGod === true || a.role === 'temp' || a.isAssistant === true;
+    },
+    busy: (id) => {
+      if (hive.inboxBacklog(id) > 0) return true;
+      const ptyId = [...ptyToAgent].find(([, agentId]) => agentId === id)?.[0];
+      const lastOutput = ptyId ? ptyManager.lastOutputAt(ptyId) : undefined;
+      return lastOutput !== undefined && Date.now() - lastOutput < 15_000;
+    },
+    minutes: () => readConfig().agentIdleMinutes,
+    canSleep: async (id) => {
+      const ptyId = [...ptyToAgent].find(([, agentId]) => agentId === id)?.[0];
+      const info = ptyId ? ptyManager.info(ptyId) : null;
+      if (!ptyId || !info) return false;
+      const probe = await terminalProbes.request((requestId) => ptyManager.sendToOwner(ptyId, 'terminal:probe', {
+        id: requestId, ptyId, cols: info.cols, rows: info.rows
+      }));
+      return probe?.safe === true;
+    },
+    sleeping: (id, asleep) => { hive.setSleeping(id, asleep); }
+  });
+  let agentDemandTimer: ReturnType<typeof setInterval> | null = null;
+  const workerManager = createServerWorkerManager({
+    hive, ptyManager, getSpawner: () => agentSpawner, readConfig,
+    readRoster: () => roster.read(),
+    agentUsage: (id) => telemetry.getAgentUsage(id) ?? null,
+    broadcast: (channel, payload) => { ws.broadcast(channel, payload); }
+  });
   ptyManager.setExitHandler((id, exitCode, info) => {
     agentSpawner?.teardown(id);
     // No broadcast here: PtyManager already sends pty:exit:<id> to the pty's owner (all tabs).
@@ -254,6 +304,134 @@ async function main(): Promise<void> {
     () => readConfig().harnessHome ?? null,
     (event) => { try { hive.appendLog(event); } catch { /* best-effort */ } }
   );
+
+  // Timers belong to the office lifecycle: they arm only after the hive router
+  // is live and are cleared before the office tears down. Heartbeat behavior
+  // reads only server-owned hive and PTY signals.
+  let missionScheduler: ReturnType<typeof createMissionScheduler>;
+  const heartbeatSeenInbox = new Set<string>();
+  const systemHeartbeatSenders = new Set(['heartbeat', 'scheduler', 'breaker', 'system']);
+  const newestMtime = (paths: string[]): number => {
+    let newest = 0;
+    for (const path of paths) { try { newest = Math.max(newest, statSync(path).mtimeMs); } catch { /* absent */ } }
+    return newest;
+  };
+  const heartbeatFloorQuiet = (thresholdMs: number): boolean => {
+    const root = hive.root();
+    if (!root) return false;
+    const signals = [newestMtime([join(root, 'log.jsonl')])];
+    const agentsDir = join(root, 'agents');
+    try {
+      for (const id of readdirSync(agentsDir)) {
+        const dir = join(agentsDir, id);
+        signals.push(newestMtime([join(dir, 'inbox'), join(dir, 'outbox', '.sent')]));
+      }
+    } catch { /* no agent folders yet */ }
+    for (const pty of ptyManager.list()) signals.push(pty.lastOutputAt);
+    const newest = Math.max(0, ...signals);
+    return newest > 0 && Date.now() - newest > thresholdMs;
+  };
+  const heartbeatLooksStuck = (windowMs: number): boolean => {
+    const root = hive.root();
+    if (!root) return false;
+    const reg = hive.registry();
+    for (const [id, agent] of Object.entries(reg.agents)) {
+      if (id === reg.godId || agent.archived || agent.stopped || agent.role === 'temp' || agent.isAssistant) continue;
+      const entry = [...ptyToAgent].find(([, agentId]) => agentId === id);
+      if (!entry || Date.now() - (ptyManager.lastOutputAt(entry[0]) ?? 0) > 15_000) continue;
+      const dir = join(root, 'agents', id);
+      const activity = newestMtime([
+        join(dir, 'inbox'), join(dir, 'inbox', '.done'), join(dir, 'outbox'),
+        join(dir, 'outbox', '.sent'), join(dir, 'memory.md')
+      ]);
+      if (activity > 0 && Date.now() - activity > windowMs) return true;
+    }
+    return false;
+  };
+  const heartbeatActionableInboxCount = (): number => {
+    const godId = hive.registry().godId;
+    if (!godId) return 0;
+    let count = 0;
+    for (const msg of hive.inbox(godId)) {
+      if (systemHeartbeatSenders.has(msg.from) || !wakesReceiver(msg) || heartbeatSeenInbox.has(msg.id)) continue;
+      heartbeatSeenInbox.add(msg.id);
+      count += 1;
+    }
+    return count;
+  };
+  const heartbeatDigest = (quietMs: number, actionable: number): string => {
+    const reg = hive.registry();
+    const active = Object.entries(reg.agents).filter(([id, a]) => id !== reg.godId && !a.archived && !a.stopped);
+    const names = active.map(([, a]) => a.name).join(', ') || '—';
+    const inboxNames = active.filter(([id]) => hive.inbox(id).length > 0).map(([, a]) => a.name);
+    const log = hive.logTail(8).map((event) => { try { return JSON.stringify(event); } catch { return ''; } }).filter(Boolean).join('\n');
+    const headline = actionable > 0
+      ? `Floor heartbeat — ${actionable} actionable inbox message(s) are waiting for you. Read your inbox and act on them.`
+      : `Floor heartbeat — the floor has been quiet for about ${Math.round(quietMs / 60_000)} minutes.`;
+    return [headline, `Active agents (${active.length}): ${names}.`,
+      inboxNames.length ? `Undrained inboxes: ${inboxNames.join(', ')}.` : 'No undrained agent inboxes.',
+      '', 'Board:', hive.board().split('\n').slice(0, 10).join('\n').trim(), '', 'Recent activity:', log || '(none)'
+    ].join('\n');
+  };
+  const armHeartbeat = (mission: ScheduledMission): void => {
+    const base = mission.intervalMs;
+    const quietMs = mission.quietThresholdMs ?? 300_000;
+    const beat = (): void => {
+      let next = base;
+      try {
+        const actionable = heartbeatActionableInboxCount();
+        if (heartbeatFloorQuiet(quietMs) || actionable > 0) {
+          const godId = hive.registry().godId ?? 'god';
+          hive.send({ to: godId, act: 'request', subject: 'Heartbeat', body: heartbeatDigest(quietMs, actionable) }, 'heartbeat');
+          next = Math.round(base * 2.5);
+        } else if (heartbeatLooksStuck(quietMs)) {
+          next = Math.max(30_000, Math.round(base / 4));
+        }
+        const current = readConfig().missions ?? [];
+        writeConfig({ missions: current.map((m) => m.id === mission.id ? { ...m, lastFiredAt: Date.now() } : m) });
+        ws.broadcast('missions:updated', undefined);
+      } catch (e) { console.error('[heartbeat]', e); }
+      const entry = missionScheduler.timers.get(mission.id) ?? {};
+      entry.timeout = setTimeout(beat, next);
+      missionScheduler.timers.set(mission.id, entry);
+    };
+    const remaining = Math.max(0, base - (Date.now() - (mission.lastFiredAt ?? 0)));
+    missionScheduler.timers.set(mission.id, { timeout: setTimeout(beat, remaining) });
+  };
+  missionScheduler = createMissionScheduler({
+    readMissions: () => readConfig().missions ?? [],
+    fire: (mission: ScheduledMission) => {
+      try {
+        if (mission.kind !== 'compact' && hive.enabled()) {
+          hive.send({
+            to: isTempReceiver(mission.to) ? 'god' : mission.to,
+            act: 'request', subject: mission.label, body: mission.body
+          }, 'scheduler');
+        }
+        if (mission.autoCompact || mission.kind === 'compact') {
+          ws.broadcast('trigger:context', { action: 'compact', rule: contextRule('compact') });
+        }
+        const missions = readConfig().missions ?? [];
+        writeConfig({ missions: missions.map((m) => m.id === mission.id ? { ...m, lastFiredAt: Date.now() } : m) });
+        ws.broadcast('missions:updated', undefined);
+      } catch (e) {
+        console.error('[scheduler] mission', mission.id, e);
+      }
+    },
+    armHeartbeat
+  });
+  const contextRule = (action: ContextAction): ContextRule =>
+    readConfig().contextTrigger?.[action] ?? DEFAULT_CONTEXT_TRIGGER[action];
+  const CONTEXT_LAST_RUN_KV_KEY = 'triggers.context.lastRun';
+  const contextTriggerTimer = createContextTriggerTimer({
+    rule: contextRule,
+    readLastRun: () => db.getKv<Record<string, number>>(CONTEXT_LAST_RUN_KV_KEY),
+    writeLastRun: (map) => db.setKv(CONTEXT_LAST_RUN_KV_KEY, map),
+    fire: (action, rule) => { ws.broadcast('trigger:context', { action, rule }); },
+    onError: (action, e) => console.error('[triggers] context', action, e)
+  });
+  let automationArming: ArmingWatch | null = null;
+  let stopContextConfigWatch: (() => void) | null = null;
 
   // One floor per hive (src/main/floorLock.ts): the web server takes the same
   // `<hive>/.floor-lock` as the desktop app, with ITS data dir as identity, so a
@@ -297,7 +475,56 @@ async function main(): Promise<void> {
       knowledge,
       db,
       reflector,
-      handoffJob
+      handoffJob,
+      onDemandWake: (id) => {
+        if (hive.registry().agents[id]?.sleeping) {
+          void agentDemand.wake(id).catch((e) => console.warn('[agent-wake]', id, String(e)));
+        }
+      },
+      beforeHooks: () => {
+        workerManager.start();
+        if (agentDemandTimer) clearInterval(agentDemandTimer);
+        agentDemandTimer = setInterval(() => {
+          const ids = Object.keys(hive.registry().agents);
+          for (const [ptyId, agentId] of ptyToAgent) {
+            agentDemand.touch(agentId, ptyManager.lastOutputAt(ptyId) ?? Date.now());
+          }
+          void agentDemand.tick(ids).catch((e) => console.warn('[agent-demand]', String(e)));
+        }, 15_000);
+        const saved = readConfig();
+        if (!saved.heartbeatSeeded) {
+          const missions = saved.missions ?? [];
+          writeConfig({
+            missions: missions.some((m) => m.id === HEARTBEAT_MISSION.id)
+              ? missions : [...missions, { ...HEARTBEAT_MISSION, lastFiredAt: Date.now() }],
+            heartbeatSeeded: true
+          });
+        }
+        missionScheduler.sync();
+        contextTriggerTimer.sync();
+        automationArming?.stop();
+        automationArming = startArmingWatch({
+          readConfig,
+          configStamp: configFileStamp,
+          missions: missionScheduler,
+          reconcileWebhooks: () => undefined,
+          onMissionsRearmed: () => { ws.broadcast('missions:updated', undefined); },
+          subscribe: (listener) => onConfigWritten(() => listener())
+        });
+        stopContextConfigWatch?.();
+        stopContextConfigWatch = onConfigWritten(() => contextTriggerTimer.sync());
+      },
+      onStop: () => {
+        workerManager.stop();
+        if (agentDemandTimer) clearInterval(agentDemandTimer);
+        agentDemandTimer = null;
+        automationArming?.stop();
+        automationArming = null;
+        stopContextConfigWatch?.();
+        stopContextConfigWatch = null;
+        missionScheduler.clear();
+        contextTriggerTimer.clear();
+      }
     });
     if (office.started) {
       officeHome = readConfig().harnessHome ?? null;
@@ -324,22 +551,12 @@ async function main(): Promise<void> {
   }
 
   // ─── 11. Register API routes & Shared IPC handlers ────────────────────
-  const ptyToAgent = new Map<string, string>();
-  const roster = new RosterStore(() => readConfig().harnessHome);
   let lastFloorState: string | null = null;
   registerWorkersIpc(ipcRegistry, {
     hive,
     roster,
-    listWorkers: () => ({
-      live: [],
-      preserved: [],
-      maxWorkers: Math.max(1, readConfig().maxConcurrentWorkers ?? 4)
-    }),
-    stopWorker: (workerId) => {
-      const res = ptyManager.kill(workerId);
-      agentSpawner?.teardown(workerId);
-      return res;
-    },
+    listWorkers: () => workerManager.list(),
+    stopWorker: (workerId) => workerManager.stopWorker(workerId),
     // Same dedupe as the desktop app: an unchanged floor state writes no log line.
     onFloorState: (state) => {
       if (state === lastFloorState) return false;
@@ -357,7 +574,9 @@ async function main(): Promise<void> {
   const configHomeHandler = async (_evt: unknown, payload: unknown) => {
     const p = (payload ?? {}) as { newHome?: unknown; mode?: unknown };
     if (typeof p.newHome !== 'string' || !p.newHome.trim()) return { ok: false, error: 'invalid newHome' };
-    const newHome = resolve(expandTilde(p.newHome));
+    const expandedHome = expandTilde(p.newHome);
+    if (!isAbsolute(expandedHome)) return { ok: false, error: 'Home folder must be an absolute path.' };
+    const newHome = resolve(expandedHome);
     const oldRaw = readConfig().harnessHome;
     const oldHome = oldRaw ? resolve(oldRaw) : null;
     if (oldHome && samePath(oldHome, newHome)) return { ok: false, error: 'That is already the current home folder.' };
@@ -489,7 +708,8 @@ async function main(): Promise<void> {
   // The real agent spawn path (src/core/spawnAgent.ts via src/server/agentSpawn.ts): CLI lookup,
   // missing-CLI card, hive provisioning, hooks, model/resume flags — same as the desktop app.
   agentSpawner = createServerAgentSpawner({
-    host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner
+    host, ptyManager, hive, memory, knowledge, hookServer, ptyToAgent, fallbackOwner: ptyOwner,
+    readRoster: () => roster.read()
   });
   registerCodexIpc(ipcRegistry, agentSpawner.codex);
   registerIntegrationsIpc(ipcRegistry, { hive, brokerGrants: agentSpawner.brokerGrants, BACKEND_KEY_ENV });
@@ -519,11 +739,10 @@ async function main(): Promise<void> {
       };
     },
     MODEL_CATALOG_CACHE: () => join(userData, 'model-catalog.json'),
-    // Saved with the desktop app's merge rule. The web server has no mission scheduler yet, so
-    // scheduled missions do not fire here (documented in docs/build/progress.md).
+    // Saved with the desktop app's merge rule; the office arming watch picks up
+    // the resulting config write and re-arms changed schedules.
     storeMissions: (incoming) => { writeConfig({ missions: mergeSavedMissions(incoming, readConfig().missions ?? []) }); },
-    // Context-trigger timers are not armed by the web server yet (documented).
-    syncContextTriggers: () => { /* no timers on the web server yet */ },
+    syncContextTriggers: () => { contextTriggerTimer.sync(); },
     nextContextTrigger,
     skillsResourceDir: () => officePaths().bundled('skills'),
     DEV_NO_GOD: process.env.MD_NO_GOD === '1',
@@ -538,6 +757,10 @@ async function main(): Promise<void> {
     ptyManager,
     hive,
     ptyToAgent,
+    wakeAgentDemand: async (id) => {
+      if (hive.registry().agents[id]?.sleeping) await agentDemand.wake(id);
+    },
+    onProbeReply: (id, msg) => terminalProbes.reply(id, msg),
     readRosterAgents: () => (roster.read()?.agents as Array<{ id: string; ptyId?: string }> | undefined) ?? [],
     // Every terminal is owned by the broadcast owner: all tabs see it and scrollback captures it.
     resolveOwner: () => ptyOwner,

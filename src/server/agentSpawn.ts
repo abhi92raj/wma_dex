@@ -16,7 +16,7 @@
  *    browser arrives with the codex:* handlers (step 4.4.6).
  *  - Integration broker: started with records + secrets only (no /limits, /models, /secrets routes yet).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import type { OfficeHost, PtyOwner } from '../core/host';
@@ -45,6 +45,9 @@ import type { CliMissingState } from '../shared/cliMissing';
 import type { CliSetupState } from '../shared/cliSetup';
 import { providerLoginArgs, setupCanGoManual, setupCanStart, setupCanStartAnyway } from '../shared/cliSetup';
 import { loginLinkToOpen } from '../shared/cliLogin';
+import { joinCommandLine } from '../shared/commandLine';
+import { spawnedCard } from '../shared/spawnedCard';
+import { buildWorkerLaunch } from '../main/workerLaunch';
 
 type Owner = PtyOwner;
 
@@ -59,10 +62,15 @@ export interface ServerSpawnDeps {
   ptyToAgent: Map<string, string>;
   /** Where events go when the pty's own browser tab is gone: all tabs. */
   fallbackOwner: Owner;
+  /** The renderer's durable launch cards, used to reconstruct a wake after server restart. */
+  readRoster(): { agents?: unknown[]; archived?: unknown[]; restorable?: unknown[] } | null;
 }
 
 export interface ServerAgentSpawner {
   spawn: (opts: AgentSpawnOptions, owner: Owner | null) => Promise<SpawnResult>;
+  /** Suspend and resume a lasting agent without losing its in-process launch recipe. */
+  sleepAgent: (agentId: string) => { ok: boolean; error?: string };
+  wakeAgent: (agentId: string) => Promise<void>;
   /** pty id → worktree path / base branch the spawn path made (for the worktree list, like the desktop app). */
   worktreePaths: ReadonlyMap<string, string>;
   worktreeBases: ReadonlyMap<string, string>;
@@ -138,6 +146,7 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
   const pendingCliMissing = new Map<string, { opts: AgentSpawnOptions; owner: Owner | null; state: CliMissingState }>();
   const pendingCliSetup = new Map<string, { opts: AgentSpawnOptions; owner: Owner | null; state: CliSetupState; poll?: ReturnType<typeof setInterval> }>();
   const agentRuns = new Map<string, AgentRun<Owner>>();
+  const sleepingRuns = new Map<string, { opts: AgentSpawnOptions; owner: Owner | null }>();
 
   const sendCliMissing = (id: string, owner: Owner | null, state: CliMissingState): void =>
     send(owner, `pty:cli-missing:${id}`, state);
@@ -327,6 +336,74 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
     worktreeBases,
     brokerGrants,
     spawn: (opts, owner) => spawnCore(opts, owner),
+    sleepAgent: (agentId) => {
+      const pair = [...agentRuns.entries()].find(([, run]) => run.opts.hive?.id === agentId);
+      if (!pair) return { ok: false, error: 'agent is not running' };
+      const [ptyId, run] = pair;
+      const saved = { ...run.opts, resume: true, isolate: false };
+      const root = hive.root();
+      if (root) {
+        try { writeFileSync(join(root, 'agents', agentId, 'sleep-screen.ansi'), ptyManager.tail(ptyId), 'utf8'); } catch { /* screen is a cache */ }
+      }
+      const killed = ptyManager.kill(ptyId);
+      if (!killed.ok) return killed;
+      // PtyManager.kill removes the session synchronously, so its exit callback
+      // will fail the session identity guard. Tear down the spawn bookkeeping here.
+      ptyOwners.delete(ptyId);
+      pendingInstallRelaunch.delete(ptyId);
+      endCliSetup(ptyId);
+      agentRuns.delete(ptyId);
+      pendingCliMissing.delete(ptyId);
+      pendingCodex.delete(ptyId);
+      loginWatcher.forget?.(ptyId);
+      brokerGrants.release(agentId);
+      ptyToAgent.delete(ptyId);
+      sleepingRuns.set(agentId, { opts: saved, owner: run.owner });
+      return { ok: true };
+    },
+    wakeAgent: async (agentId) => {
+      let saved = sleepingRuns.get(agentId);
+      if (!saved) {
+        const agent = hive.registry().agents[agentId];
+        if (!agent?.sleeping) throw new Error(`${agentId} is not sleeping`);
+        const roster = d.readRoster();
+        const card = [roster?.agents, roster?.archived, roster?.restorable]
+          .flatMap((rows) => Array.isArray(rows) ? rows : [])
+          .find((row) => !!row && typeof row === 'object' && (row as { id?: unknown }).id === agentId) as
+            { ptyId?: string; command?: string; cwd?: string; worktreePath?: string; model?: string; provider?: string } | undefined;
+        const cfg = readConfig();
+        const launch = buildWorkerLaunch({
+          requestCommand: card?.command ?? (agent.isGod ? cfg.godCommand : undefined),
+          requestProvider: card?.provider ?? agent.provider,
+          requestModel: card?.model ?? (agent.isGod ? cfg.godModel : undefined),
+          defaultCommand: cfg.defaultCommand,
+          autoMode: cfg.autoMode === true
+        });
+        const cwd = card?.worktreePath && existsSync(card.worktreePath) ? card.worktreePath : card?.cwd ?? agent.cwd;
+        if (!cwd) throw new Error(`${agentId} has no saved working folder`);
+        saved = {
+          opts: {
+            id: card?.ptyId || `pty-${agentId}`, cwd,
+            command: launch.bin, args: launch.args,
+            provider: agent.provider, hive: agent,
+            cols: 120, rows: 32, resume: true, isolate: false
+          },
+          owner: d.fallbackOwner
+        };
+      }
+      const result = await spawnCore({ ...saved.opts, resume: true, isolate: false }, saved.owner ?? d.fallbackOwner);
+      if (!result.ok) throw new Error(result.error ?? `${agentId} could not start`);
+      sleepingRuns.delete(agentId);
+      const agent = hive.registry().agents[agentId];
+      if (agent) {
+        const command = joinCommandLine([saved.opts.command, ...(saved.opts.args ?? [])]);
+        d.fallbackOwner.send('hive:agentSpawned', spawnedCard({
+          id: agentId, ptyId: saved.opts.id, name: agent.name, provider: agent.provider,
+          cwd: result.cwd ?? saved.opts.cwd, command, args: saved.opts.args,
+          role: agent.role, worktreePath: result.worktreePath
+        }));
+      }
+    },
     teardown: (ptyId) => {
       ptyOwners.delete(ptyId);
       pendingInstallRelaunch.delete(ptyId);
@@ -336,7 +413,10 @@ export function createServerAgentSpawner(d: ServerSpawnDeps): ServerAgentSpawner
       pendingCodex.delete(ptyId);
       loginWatcher.forget?.(ptyId);
       const agentId = ptyToAgent.get(ptyId);
-      if (agentId) brokerGrants.release(agentId);
+      if (agentId) {
+        brokerGrants.release(agentId);
+        sleepingRuns.delete(agentId);
+      }
       ptyToAgent.delete(ptyId);
     },
     startBroker: async () => {

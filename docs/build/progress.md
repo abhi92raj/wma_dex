@@ -150,6 +150,48 @@ Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
 
+### 2026-11-29 — isolated worker lifecycle check
+Done:        Exercised the browser worker queue with local Node fake CLIs in the throwaway hive. A worker
+             that exited without `act:"done"` was reported idle and archived; a worker that wrote a valid
+             `act:"done"` message delivered it to god and was archived as complete. No source repo or
+             real engine was used. Restarted the app with `MD_NO_GOD=1` so opening the browser cannot auto-
+             start Michael during this isolated run.
+Verified:    Fake worker queue/lifecycle observed in hive log; request files moved to `.done`; app health,
+             shell, and `/api/pty/list` returned 200, 200, and zero live PTYs.
+Not verified:No full unit/server suite run. The earlier demo startup log recorded an attempted write to the
+             user's `~/.claude.json` that the host blocked with `EPERM`; no active PTYs were present on
+             review. The current demo process is guarded by `MD_NO_GOD=1`.
+Next:        Step 7.1: measure the installed `node-pty` and `better-sqlite3` ABIs, then implement and verify
+             side-by-side Node/Electron binaries. D22 inbound integration port remains a user decision.
+
+### 2026-11-28 — worker paths and home validation
+Done:        Server workers now reject relative request folders, use the first existing registered repo,
+             create missing hive project folders through the shared guard, and refuse clones whose source
+             folder vanished. Cloning a non-Git folder creates a private worker folder. Browser home setup
+             and home changes expand `~` and refuse relative paths before creating or saving anything.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `diff --check` ✓.
+Not verified:No live worker spawn was attempted; no app tests were run.
+Next:        Continue the remaining browser path and lifecycle parity review; run a fake-CLI worker flow when
+             runtime validation is explicitly requested.
+
+### 2026-11-28 — server workers and heartbeat
+Done:        Added `src/server/workerManager.ts` for local spawn-request queues, regular/clone workers,
+             concurrency/token/idle limits, done detection, safe archival, worktree preservation, and
+             Workers IPC. Shutdown finalizes live workers; startup archives stale temp workers and reports
+             interrupted jobs to god while preserving their folders. Office lifecycle starts/stops it.
+             The server now arms heartbeat missions with
+             adaptive quiet-floor checks and actionable inbox detection, and seeds the disabled heartbeat
+             row once like desktop. Ephemeral requests fail clearly if the engine is missing; there is no
+             auto-install path.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `diff --check` ✓. Isolated app shell + health return
+             HTTP 200 on 127.0.0.1:3311 with temp data and throwaway hive; no tests or agent checks run.
+Not verified:Worker lifecycle and heartbeat against a browser hive; no real agent was started.
+Next:        Run an isolated fake-CLI worker lifecycle check; then wire the desktop Slack/inbound behavior
+             into the shared server path when D22 is approved.
+Watch out:   The worker port intentionally excludes Slack/inbound callbacks. It preserves worktrees after
+             worker finish/reap and reports interrupted jobs on server restart; it does not yet mirror
+             desktop's integration reports or preserved-tree GC. Runtime worker checks remain unrun.
+
 ### 2026-11-28 — continue session: uploads + inbound stand-ins
 Done:        Uploads (D21): `src/main/ipc/uploads.ts` (drop:saveFile verbatim), renderer
              `components/fileAttachments.ts` used by composer drop, paste and terminal drop (same shell
@@ -159,9 +201,39 @@ Done:        Uploads (D21): `src/main/ipc/uploads.ts` (drop:saveFile verbatim), 
 Verified:    typecheck ✓ | typecheck:server ✓ | test:baseline ✓ (0 new; 814/922) | test:server ✓ 58/58 |
              build ✓ | build:web ✓ | check:links ✓. Headless Edge on start:web: upload saves exact bytes,
              Slack/webhook status shapes, clean console.
-Left:        Port of Slack/webhooks/Telegram/trigger history (D22, needs the user's go-ahead); server
-             schedulers (missions, context timers, ephemeral workers, agent sleep/wake); dual-ABI native
-             modules (7.1, B-ENV-4); real-engine onboarding check (needs the user's OK).
+Left:        Port of Slack/webhooks/Telegram/trigger history (D22, needs the user's go-ahead); dual-ABI
+             native modules (7.1, B-ENV-4); real-engine onboarding check (needs the user's OK).
+
+### 2026-11-28 — server scheduler session
+Done:        `src/server/index.ts` now arms recurring dispatch/compact missions and context-trigger timers
+             with the office lifecycle. Mission config writes re-arm schedules; context last-run times
+             persist in the server KV store. Both timer groups and config watchers stop with the office.
+             Heartbeat missions remain unarmed because their adaptive quiet-floor and agent wake behavior
+             depends on desktop-only lifecycle code; enabled heartbeat configs are logged clearly.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓ | `build` ✓ | `build:web` ✓; source diff reviewed.
+Not verified:Runtime scheduler behavior in a browser/server; no scheduler tests or manual timing checks run.
+Next:        Finish server lifecycle support for ephemeral workers and agent sleep/wake. Heartbeat requires
+             a faithful web lifecycle implementation before it can be enabled here.
+Watch out:   Browser context timers broadcast the existing `trigger:context` event. The UI still makes
+             agent-specific decisions; actual agent wake/sleep remains unavailable on the server.
+
+### 2026-11-28 — server agent demand session
+Done:        Server office now runs the shared `AgentDemand` idle/wake controller. It records terminal
+             output activity, wakes sleeping agents when hive demand arrives, and only sleeps after a
+             browser terminal probe explicitly confirms the screen is safe. The spawner preserves an
+             in-memory resume recipe while sleeping and broadcasts the shared `hive:agentSpawned` card
+             on wake. Probe replies are wired through `terminal:probe:reply`.
+Verified:    `typecheck:server` ✓ | `typecheck` ✓. App shell + health return HTTP 200 on the isolated
+             server at 127.0.0.1:3311; it uses a temp data dir + throwaway hive and has no agents.
+             No tests or live agent checks run.
+Not verified:Sleep/wake against a real CLI. A sleeping agent's recipe rebuilds from the durable roster
+             after a server restart, but that restart recovery has not been exercised end to end.
+Next:        Port the ephemeral worker request watcher without Slack-specific callbacks; then make
+             heartbeat behavior faithful to quiet-floor and worker wake rules.
+Watch out:   On the first restart, the temp config inherited the default `C:\Users\abhis\HarnessAgents`
+             home and `ensureHive` failed with EPERM while writing `hive/bin/cth-hook.cjs`; no agents
+             started. The temp config now points at the throwaway hive. Do not use the default home for
+             this isolated run. The current app instance is running the latest code.
 
 ### 2026-11-28 — review of the other agent's 4.4.5/4.4.6 + finish session
 Reviewed:    4.4.6 (agentSetup/codex registrars + adapters) and 4.4.5 (config/providerKey/customSecret/

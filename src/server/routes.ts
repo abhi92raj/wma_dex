@@ -23,6 +23,8 @@ import { ENGINE_NAME, ENGINE_MONOGRAM } from '../shared/engine';
 import modelCatalog from '../shared/modelCatalog.json';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { samePath } from '../main/floorLock';
+import { isAbsolute, resolve } from 'node:path';
+import { expandTilde } from '../main/fs';
 
 /** All the backend singletons the routes need. */
 export interface RouteDeps {
@@ -82,6 +84,15 @@ export function registerConfigRoutes(deps: RouteDeps): void {
     // A tab may send back the redacted config it was given: its "is it set" flags are not settings.
     for (const k of ['hasSlackBotToken', 'hasSlackAppToken', 'hasSlackSigningSecret', 'hasWebhookSecret']) delete patch[k];
     if (patch && 'harnessHome' in patch) {
+      if (typeof patch.harnessHome === 'string' && patch.harnessHome.trim()) {
+        const expanded = expandTilde(patch.harnessHome);
+        if (!isAbsolute(expanded)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Home folder must be an absolute path.' }));
+          return;
+        }
+        patch.harnessHome = resolve(expanded);
+      }
       const refusal = homeChangeRefusal(deps, patch.harnessHome);
       if (refusal) {
         res.writeHead(409, { 'Content-Type': 'application/json' });
@@ -95,11 +106,15 @@ export function registerConfigRoutes(deps: RouteDeps): void {
 
   api.post('/api/config/harness-home', async (_req, _res, _params, body) => {
     const { path } = body as { path: string };
-    const refusal = homeChangeRefusal(deps, path);
+    if (typeof path !== 'string' || !path.trim()) return { ok: false, error: 'Choose a home folder.' };
+    const expanded = expandTilde(path);
+    if (!isAbsolute(expanded)) return { ok: false, error: 'Home folder must be an absolute path.' };
+    const normalizedPath = resolve(expanded);
+    const refusal = homeChangeRefusal(deps, normalizedPath);
     if (refusal) return { ok: false, error: refusal, office: deps.officeStatus?.() };
-    const result = ensureHarnessHome(path);
+    const result = ensureHarnessHome(normalizedPath);
     if (result.ok) {
-      writeConfig({ harnessHome: path });
+      writeConfig({ harnessHome: normalizedPath });
       deps.onHarnessHomeReady?.();
       }
     return { ...result, office: deps.officeStatus?.() };
