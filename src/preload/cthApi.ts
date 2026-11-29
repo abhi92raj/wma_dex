@@ -388,6 +388,10 @@ export interface HarnessConfig {
   terminalTheme?: 'light' | 'dark';
   /** The season the office is dressed for (0.5.5); unset means 'halloween'. */
   seasonalTheme?: 'halloween' | 'kraken' | 'winter' | 'spring' | 'none';
+  /** The Roamer: idle agents goofing around on a small daily token budget
+   *  drawn from the god agent's provider (src/main/roamer.ts). */
+  roamerEnabled?: boolean;
+  roamerDailyTokenBudget?: number;
   /** Settings, Graphics: 'auto' (absent), 'gpu' or 'cpu'; applies on the next start. */
   graphicsMode?: GraphicsMode;
   /** The project `.codex` folders a person allowed for hive Codex agents. */

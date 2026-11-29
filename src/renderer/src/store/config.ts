@@ -139,6 +139,10 @@ export interface HarnessConfig {
   /** The season the office is dressed for (0.5.5). Unset means 'none', the
    *  general look (0.5.8); 'halloween' is a person's own choice. Mirrors main; read through design/season.ts. */
   seasonalTheme?: 'halloween' | 'kraken' | 'winter' | 'spring' | 'none';
+  /** The Roamer: idle agents goofing around on a small daily token budget
+   *  drawn from the god agent's provider (src/main/roamer.ts). */
+  roamerEnabled?: boolean;
+  roamerDailyTokenBudget?: number;
   /** Realtime voice idle auto-disconnect (ms); default 180000 (3 min), 0 = never.
    *  Tuned in Settings → Realtime Michael; the cost cap stays the runaway guard. */
   realtimeIdleDisconnectMs?: number;

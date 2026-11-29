@@ -211,6 +211,18 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
       return next === storedSeason ? rest : { ...rest, seasonalTheme: next };
     });
   };
+  // The Roamer (2026-11-29, src/main/roamer.ts): idle agents goofing around
+  // with a coworker, in character. Default OFF, so `=== true`; the budget is
+  // estimated tokens per day drawn from the god agent's provider.
+  const [roamerOn, setRoamerOn] = useState<boolean>(cfgX.roamerEnabled === true);
+  const toggleRoamer = async () => {
+    const next = !roamerOn;
+    setRoamerOn(next);
+    stage({ roamerEnabled: next } as Partial<HarnessConfig>);
+  };
+  const [roamerBudget, setRoamerBudget] = useState<number>(
+    typeof cfgX.roamerDailyTokenBudget === 'number' ? cfgX.roamerDailyTokenBudget : 20000
+  );
   const [autoModeOn, setAutoModeOn] = useState<boolean>(cfgX.autoMode !== false);
   const toggleAutoMode = async () => {
     const next = !autoModeOn;
@@ -734,6 +746,26 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                               <PixelButton variant={skin === 'office' ? 'primary' : 'secondary'} size="sm" onClick={() => setSkin('office' as Skin)}>Office</PixelButton>
                               <PixelButton variant={skin === 'professional' ? 'primary' : 'secondary'} size="sm" onClick={() => setSkin('professional' as Skin)}>Professional</PixelButton>
+                            </div>
+                          </div>
+                          {/* The Roamer: an idle agent occasionally goofs
+                              around with a coworker, in character — a
+                              tease, a dare, a rumour — written by the god
+                              agent's model on a small daily token budget
+                              (free template lines once the budget is spent). */}
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                              <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>Roamer bot</span>
+                              <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
+                                Now and then, an idle agent wanders over to a coworker and goofs around, in character — at random times, so the office stays unpredictable. Draws on Michael's provider, capped by the daily token budget.
+                              </span>
+                            </div>
+                            <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+                              <input aria-label="Roamer daily token budget" type="number" min={1000} max={200000} step={1000} value={roamerBudget}
+                                onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value) && value >= 1000) { setRoamerBudget(value); stage({ roamerDailyTokenBudget: value }); } }} />
+                              <PixelButton variant={roamerOn ? 'primary' : 'secondary'} size="sm" onClick={toggleRoamer}>
+                                {roamerOn ? t('common.on') : t('common.off')}
+                              </PixelButton>
                             </div>
                           </div>
                           {/* Graphics: Auto, GPU or CPU only, from the next start. */}
