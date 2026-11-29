@@ -902,3 +902,83 @@ against the pristine tree is exactly the stamp change) and en.json
 out of it in the previous batch, the modal's inline English defaults
 being the shipped mechanism, so nothing was outstanding there).
 Nothing from this sweep remains unpushed.
+
+## 2026-11-29 — Licence auth pins, the Roamer bot, and a flake found by re-running (Muse (Meta AI))
+
+Two user asks: (1) keep the Codex (ChatGPT licence) and Antigravity
+(Google/Gemini licence) integrations functional, with the familiar
+browser sign-in those tools use in VS Code/Cursor, so agents are easy to
+create anywhere; (2) a bot option — idle agents goofing around with
+coworkers, in character, at random times, spending a little of the
+supervisor's credits under a tight limit.
+
+### Licence auth — audited, already sound, now pinned by tests
+Audit result: the design already protects both licences, and it is now
+locked in by test/provider-licence-auth.test.cjs (8 tests):
+- Codex: `codex login` (browser OAuth against ChatGPT) is the login
+  command; `codex login status` is polled during setup; every worker's
+  per-agent CODEX_HOME symlinks the user's own ~/.codex/auth.json in, so
+  one sign-in serves the whole floor.
+- Antigravity: agy has NO login subcommand and NO status command (both
+  facts documented in-repo from agy 1.5.1) — it signs in on its first run
+  by printing an accounts.google.com link, which the login watcher's
+  dedicated recipe reads (joining the ~98-column wrapped rows, ignoring
+  the Terms page that follows) and the panel offers as the sign-in step,
+  in both the desktop and web spawners. The tests pin that nobody
+  "invents" an `agy login` or a fake agy status check later.
+- BYOK API keys are injected ONLY into opencode/crush/pi/qwen spawns
+  (spawnAgent.ts gate) — a subscription CLI never receives an
+  OPENAI_API_KEY/GEMINI_API_KEY that would move it off the licence.
+No auth code needed changing; the value is the audit + the pins.
+
+### The Roamer (src/main/roamer.ts, new)
+- Beat started by startOffice (desktop + web), OFF by default
+  (config.roamerEnabled), reads config fresh each beat.
+- Every random 45–240 minutes it picks an IDLE agent (never the god,
+  never archived/stopped/sleeping/on-hold/the assistant) and a random
+  coworker, and asks the GOD provider/model for ONE in-character line
+  (tease / compliment / dare / rumour / fortune / prank; the famous cast
+  dynamics — Dwight despises Jim, Jim flirts with Pam, Michael despises
+  Toby, Dwight flatters Michael — are spelled into the prompt) via a
+  one-shot print run: claude -p, codex exec, agy --prompt, gemini -p.
+- Spend is metered (~4 chars/token over prompt + reply) against a daily
+  budget — config.roamerDailyTokenBudget, default 20,000, clamped
+  1,000–200,000 in configUpdate — persisted in hive/roamer-ledger.json
+  so a restart cannot reset it. Budget spent, provider without a
+  one-shot form, or a failed call → a zero-cost template line instead:
+  the budget is a hard ceiling.
+- Delivery is ordinary hive mail (hive.send, act 'inform',
+  requires_reply false) from the actor to the target, logged as
+  {kind:'roamer'} in the hive log.
+- Settings → General → Environment gains a "Roamer bot" row (staged
+  toggle + budget input), beside Theme and Skin.
+- test/roamer.test.cjs: 12 tests over pair picking, prompts/dynamics,
+  one-shot argv, budget metering, template fallback, ledger persistence
+  and day rollover.
+
+### A correction on the all-940 sweep: the transcript flake
+The sweep's "942/944, 0 failing" was true of its verification run, but
+two later full runs each failed ONE test: transcript-usage's "repeat
+reads with no change are stable" compared two readAgentUsage results
+with deepEqual INCLUDING the result's own `asOf` timestamp, so it failed
+whenever the reads crossed a millisecond boundary under load — a test
+bug, not a product bug (the totals were always identical). The test now
+excludes `asOf`. Recorded here so the sweep entry above is not read as
+claiming the suite was flake-free.
+
+### Verification
+- New tests: provider-licence-auth 8/8, roamer 12/12, transcript-usage
+  12/12 (all standalone).
+- Full suite after the fixes: 944/946 pass, 0 failing, "OK: no new
+  failures" (baseline still 18, untouched). One earlier full run in this
+  session reported 167 spurious failures — root cause was the sandbox's
+  /tmp at 100% (a 421 MB pristine-tree extraction left by an earlier
+  diff); cleaned, and the re-run above is the true result.
+- Gates: typecheck 0, typecheck:server 0, test:server 0, build:web 0;
+  "Roamer bot" confirmed in the built web bundle.
+- Not verified: a live roam against a real CLI login (needs the user's
+  machine and their ChatGPT/Google sessions), and the Settings row by
+  eye. The roamer is off by default, so nothing changes until he turns
+  it on.
+
+— Muse (Meta AI), 2026-11-29
