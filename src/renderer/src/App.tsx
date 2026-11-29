@@ -48,6 +48,7 @@ import { AppOverlaySlot } from '@/components/AppSlots';
 import brandLogo from '@brand/logo.png?url';
 import { OWN_FRAME, windowBarRef } from '@/design/windowChrome';
 import { WindowMenuButton } from '@/components/WindowMenuButton';
+import { isWebHost } from '@/api/hostKind';
 
 /* The office floor is the ONLY owner of the app's Pixi/WebGL context. Loaded
    lazily so `scene/office` and pixi stay out of the first paint: the hive
@@ -441,7 +442,7 @@ export function App() {
         }}
       >
         {/* Off the Mac the menu button takes the logo's place. */}
-        <WindowMenuButton />
+        {!isWebHost() && <WindowMenuButton />}
         {!OWN_FRAME && (
           <img
             src={brandLogo}
@@ -652,7 +653,7 @@ export function App() {
           <ToastHost key="toasts" />,
           <CompletionToast key="completion" />,
           <DegradedToast key="degraded" />,
-          <UpdateToast key="update" />
+          ...(isWebHost() ? [] : [<UpdateToast key="update" />])
         ]}
       />
 

@@ -15,6 +15,7 @@ import { useResolvedGodName } from '@/hooks/useResolvedGodName';
 import { useFolderCheck } from '@/hooks/useFolderCheck';
 import { OFFERED_LANGUAGES, hasSavedLanguage, setLanguage } from '@/i18n';
 import { systemLanguageOf } from '@/i18n/systemLanguage';
+import { isWebHost } from '@/api/hostKind';
 
 export interface OnboardingWizardProps {
   onComplete: (config: HarnessConfig) => void;
@@ -705,15 +706,18 @@ export function OnboardingWizard({ onComplete }: OnboardingWizardProps) {
                   onChange={toggleNotifications}
                 />
 
-                <ToggleRow
-                  icon="play"
-                  label={t('onboarding.permissions.openAtLogin')}
-                  desc={t('onboarding.permissions.openAtLoginDesc')}
-                  on={openAtLogin}
-                  tint="var(--cth-sky-light)"
-                  edge="var(--cth-sky)"
-                  onChange={toggleOpenAtLogin}
-                />
+                {/* Open at login is a desktop-app setting; the browser has no login item. */}
+                {!isWebHost() && (
+                  <ToggleRow
+                    icon="play"
+                    label={t('onboarding.permissions.openAtLogin')}
+                    desc={t('onboarding.permissions.openAtLoginDesc')}
+                    on={openAtLogin}
+                    tint="var(--cth-sky-light)"
+                    edge="var(--cth-sky)"
+                    onChange={toggleOpenAtLogin}
+                  />
+                )}
 
                 <ToggleRow
                   icon="info"

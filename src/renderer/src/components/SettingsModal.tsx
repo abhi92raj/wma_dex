@@ -10,6 +10,7 @@ import { PixelPanel } from './PixelPanel';
 import { Icon } from './Icon';
 import { useIntegrityIssues } from './integrityIssues';
 import { GraphicsSetting } from './GraphicsSetting';
+import { isWebHost } from '@/api/hostKind';
 import { CodexFoldersSection } from './CodexFoldersSection';
 import { CodexMemorySwitches } from './settings/CodexMemorySwitches';
 import { ResponseStyleSection } from './ResponseStyleSection';
@@ -615,9 +616,12 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                           on the latest?" is the question people open Settings to
                           answer, and the toolbar chip says nothing at all when
                           the answer is yes. */}
-                      <UpdatesSection />
-
-                      <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
+                      {!isWebHost() && (
+                        <>
+                          <UpdatesSection />
+                          <div style={{ height: 1, background: 'var(--cth-ink-300)' }} />
+                        </>
+                      )}
 
                       {/* Home folder */}
                       <div>
@@ -680,7 +684,7 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             </PixelButton>
                           </div>
                           {/* Graphics: Auto, GPU or CPU only, from the next start. */}
-                          <GraphicsSetting />
+                          {!isWebHost() && <GraphicsSetting />}
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                               <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>

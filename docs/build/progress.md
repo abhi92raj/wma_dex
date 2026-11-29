@@ -14,7 +14,7 @@ instructions only; don't write status into it. Update this file at the end of ev
 | 2 | Terminals | Done (reported) | `test:server` PTY 1/1 | Manual browser check (type `dir`, refresh) not yet recorded. |
 | 3 | Office engine on server | Done (reported) | All gates green; `server-hive` 3/3 | Electron launch + browser manual check (3.6) not done — needs an engine CLI and a separate Electron profile. |
 | 4 | Shared IPC contract | Mostly done | All gates green; server tests 58/58 | Shared by both apps: everything except the Slack/webhook/Telegram/trigger-history group (22), which has honest read-only stand-ins on the server, and `voice:terminal` / `hive:textSearch` (no handler in the desktop app either — upstream). Porting the inbound group means moving ~1,000 lines of desktop Slack/webhook state together (needs a desktop runtime check, B-ENV-4). |
-| 5 | Browser replacements | Done (verified) | Headless Edge: picker, upload bytes, clean console | Folder picker, uploads (drop/paste/"+" via drop:saveFile + base64 wire), openExternal, notifications, honest answers for login item/close/sleep/voice, reveal, trash refused. Left (cosmetic): hiding desktop-only buttons in web mode. |
+| 5 | Browser replacements | Done (verified) | Headless Edge: picker, upload bytes, clean console | Folder picker, uploads (drop/paste/"+" via drop:saveFile + base64 wire), openExternal, notifications, honest answers for login item/close/sleep/voice, reveal, trash refused. Desktop-only controls hidden in web mode (T15). |
 | 6 | Orchestration / observability | Done (verified) | `orchestration.test.cjs` 5/5, restart test | Real task card (6.1), approvals enforced via Ask me (6.2, D6), observability persisted + scrubbed (6.3). |
 | 7 | Packaging and docs | In progress | `server-static` 6/6; headless Edge on `start:web` | Done: 7.3 one-port serving + cookie auth, 7.4 `start:web` (via tsx, D20), 7.5 README, 7.6 static tests. 7.1 native modules fixed in code (D23, uncommitted), Electron GUI launch unverified. 7.2 `build:server` script added (D24, uncommitted), not run or wired into `start:web`. Fresh-clone rehearsal not done. |
 
@@ -68,7 +68,7 @@ Work top to bottom. **You** = needs the user; **Agent** = an LLM session can do 
 |---|---|---|---|
 | T13 | **D22**: port Slack / webhooks / Telegram / trigger history (22 channels, ~1,000 lines of desktop state) or keep the read-only stand-ins | **You** decide | If ported: needs T4 first so the desktop side can be verified |
 | T14 | Remaining unported channels: `app:resetAll` (refused in browser), `voice:terminal` and `hive:textSearch` (no handler upstream either) | **You** decide | Leave as-is unless you want reset in the browser |
-| T15 | Step 5 cosmetic: hide desktop-only buttons/menus in web mode (window chrome, login item, sleep, graphics, updates, app menu) | Agent | They return honest `{ok:false}` today; just hide them |
+| ~~T15~~ | ~~Hide desktop-only controls in web mode~~ | Done 2026-11-29 | `isWebHost()` (`src/renderer/src/api/hostKind.ts`) hides window menu button, update toast, Settings → Updates, Graphics, onboarding "Open at login". Not yet looked at in a real browser |
 | T16 | Worker parity gaps: desktop's integration reports and preserved-worktree GC aren't mirrored on the server | Agent | Depends partly on T13 |
 
 ### Environment (you)
@@ -200,6 +200,16 @@ Not verified:<what and why>
 Next:        <exact next sub-step>
 Watch out:   <traps, flaky tests, half-finished work>
 ```
+
+### 2026-11-29 — T15 hide desktop-only controls in the browser
+Done:        `src/renderer/src/api/hostKind.ts` (`isWebHost()`, true only when client.ts sets
+             `platformKind:'web'`; Electron preload never does). Guarded: `App.tsx` WindowMenuButton +
+             UpdateToast; `SettingsModal.tsx` UpdatesSection (+ its divider) + GraphicsSetting;
+             `OnboardingWizard.tsx` "Open at login". Test `test/web-hides-desktop-controls.test.cjs`.
+Verified:    typecheck ✓ | test:baseline ✓ (0 new) | new test 2/2 | build ✓ | build:web ✓.
+Not verified:Not viewed in a browser or Electron (desktop path is unchanged by construction: guard is
+             false when `platformKind` is undefined). `sleepScreen` needs no hiding (no button).
+Next:        T3 (your call), then T4/T5.
 
 ### 2026-11-29 — status evaluation + to-do list (docs only)
 Done:        Evaluated done vs pending; added §1a To do (T1–T18). Updated step 7 status (In progress),
