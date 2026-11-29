@@ -186,5 +186,32 @@ test('no pair, no roam — and nothing is sent', async () => {
   assert.equal(sent.length, 0);
 });
 
+test('the dummy test roam never calls the model, spends nothing, and labels itself', async () => {
+  let called = false;
+  const { deps, sent, logs } = fakeDeps({ runOneShot: async () => { called = true; return 'should not happen'; } });
+  const ledger = tmpLedger();
+  const r = await R.roamOnce(deps, ledger, { test: true });
+  assert.equal(called, false, 'a test roam makes no model call');
+  assert.equal(r.kind, 'sent-template');
+  assert.equal(ledger.spentToday(), 0, 'a test roam spends no budget');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].partial.subject, 'Roamer test — dummy run', 'the mail is labelled a test');
+  assert.equal(logs[0].test, true, 'the log marks it as a test');
+});
+
+test('createRoamerTest reports the pair it used, and explains a floor that cannot roam', async () => {
+  const { deps } = fakeDeps();
+  const run = R.createRoamerTest(deps);
+  const ok = await run();
+  assert.equal(ok.ok, true);
+  assert.ok(ok.actor && ok.target && ok.line, 'actor, target and line come back for the UI');
+  const lonely = R.createRoamerTest(fakeDeps({
+    registry: () => ({ godId: 'god', agents: { god: agent('god', { name: 'Michael' }) } })
+  }).deps);
+  const no = await lonely();
+  assert.equal(no.ok, false);
+  assert.ok(/at least two agents/.test(no.error), 'the error tells the person what is missing');
+});
+
 // Let the async tests settle before the exit code is decided.
 setTimeout(() => process.exit(failures ? 1 : 0), 250);

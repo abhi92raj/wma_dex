@@ -118,6 +118,40 @@ test("codex workers share the user's own ChatGPT login (auth.json is linked in)"
   assert.ok(/symlinkSync\(authSrc, authDest\)/.test(body), 'it is linked into the per-agent CODEX_HOME');
 });
 
+test('claude agents share the editor\'s login store — no per-agent config dir', () => {
+  // The Claude Code VS Code extension and the CLI read the same store:
+  // the operator's CLAUDE_CONFIG_DIR when they set one, else ~/.claude.
+  // The app must never point an agent at a private config dir, or the
+  // sign-in done in the editor would be invisible to agents (the user's
+  // "separate authentication may not be allowed" concern).
+  const ptyEnv = fs.readFileSync(path.join(ROOT, 'src/main/ptyEnv.ts'), 'utf8');
+  assert.ok(/CLAUDE_CONFIG_KEEP[\s\S]{0,200}'CLAUDE_CONFIG_DIR'/.test(ptyEnv),
+    'the operator\'s CLAUDE_CONFIG_DIR is kept, not stripped');
+  const hive = fs.readFileSync(path.join(ROOT, 'src/main/hive.ts'), 'utf8');
+  assert.ok(!hive.includes('CLAUDE_CONFIG_DIR'), 'hive.ts never touches CLAUDE_CONFIG_DIR');
+  const spawn = fs.readFileSync(path.join(ROOT, 'src/core/spawnAgent.ts'), 'utf8');
+  assert.ok(/join\(homedir\(\), '\.claude'\)/.test(spawn), 'the default config dir is the real ~/.claude');
+  assert.ok(!/env\.CLAUDE_CONFIG_DIR\s*=/.test(spawn), 'no spawn assigns a config dir');
+});
+
+test('antigravity and gemini agents run in the user\'s real home — auth is never isolated', () => {
+  // Per-agent env homes exist for Codex (with the login linked in), Pi and
+  // OpenCode config, and for Gemini's hook SETTINGS file only. Antigravity
+  // gets no home override at all: it reads the login its own first run (or
+  // the Antigravity editor) established under the real ~/.gemini.
+  const hive = fs.readFileSync(path.join(ROOT, 'src/main/hive.ts'), 'utf8');
+  assert.ok(/env\.GEMINI_CLI_SYSTEM_SETTINGS_PATH = this\.installGeminiHooks/.test(hive),
+    'gemini isolation is the settings path, not a home');
+  assert.ok(!/env\.GEMINI_CLI_HOME\s*=/.test(hive), 'GEMINI_CLI_HOME is never overridden');
+  assert.ok(!/env\.HOME\s*=/.test(hive), 'HOME is never overridden');
+  const spawn = fs.readFileSync(path.join(ROOT, 'src/core/spawnAgent.ts'), 'utf8');
+  assert.ok(!/env\.HOME\s*=/.test(spawn), 'the shared spawn path never overrides HOME either');
+  // Agy's hooks go into the real ~/.gemini (shared with the CLI/editor).
+  const agyStart = hive.indexOf('private installAgyHooks');
+  assert.ok(agyStart > 0 && /join\(homedir\(\), '\.gemini'\)/.test(hive.slice(agyStart, agyStart + 3000)),
+    'agy hooks are installed under the real ~/.gemini');
+});
+
 test('codex one-shot runs (the roamer and print paths) use `codex exec`', () => {
   assert.equal(cliSetup.isPrintModeRun('codex', ['exec', 'hello']), true);
   assert.equal(cliSetup.isPrintModeRun('codex', ['--model', 'gpt-5.6-sol']), false);
