@@ -708,13 +708,15 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                               <span style={{ fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-900)' }}>Theme</span>
                               <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>
-                                Dress the office: the general look, Halloween, or the Kraken Village — a harbour village where the orchestrator sits in the Town Hall and every builder has a house for their skill.
+                                Dress the office for a season: Halloween, the Kraken Village — a harbour village where the orchestrator sits in the Town Hall and every builder has a house for their skill — Winter frost, or Spring blossom. Every season brings its own palette, window weather and character dress.
                               </span>
                             </div>
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                               <PixelButton variant={seasonPick === 'none' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('none')}>General</PixelButton>
                               <PixelButton variant={seasonPick === 'halloween' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('halloween')}>Halloween</PixelButton>
                               <PixelButton variant={seasonPick === 'kraken' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('kraken')}>Kraken Village</PixelButton>
+                              <PixelButton variant={seasonPick === 'winter' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('winter')}>Winter</PixelButton>
+                              <PixelButton variant={seasonPick === 'spring' ? 'primary' : 'secondary'} size="sm" onClick={() => pickSeason('spring')}>Spring</PixelButton>
                             </div>
                           </div>
                           {/* Skin: the other theme axis — the warm Office
