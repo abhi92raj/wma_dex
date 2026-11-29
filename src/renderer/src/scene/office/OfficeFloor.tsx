@@ -697,7 +697,8 @@ export function OfficeFloor() {
         if (!prt?.brk || prt.brk.phase !== 'lingering') return false;
         if (rt.brk.chat || rt.brk.chattingWith || prt.brk.chat || prt.brk.chattingWith) return false;
         const character = agentById(id)?.character ?? DEFAULT_CHARACTER;
-        const lines = pickExchange(character, Math.floor(Math.random() * 1e6));
+        const partnerCharacter = agentById(partnerId)?.character ?? DEFAULT_CHARACTER;
+        const lines = pickExchange(character, Math.floor(Math.random() * 1e6), partnerCharacter);
         rt.brk.chat = { lines, partnerId, idx: 0, beat: 0 };
         prt.brk.chattingWith = id;
         return true;
