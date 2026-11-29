@@ -1651,6 +1651,11 @@ const api = {
    *  channels it is in, and what is still missing. */
   slackTest: (draft?: SlackTestDraft): Promise<SlackTestResult> =>
     t.invoke('slack:test', draft ?? {}),
+  /** The Roamer's dummy test roam (Settings → Roamer bot → Test bot): one
+   *  immediate template-only roam — no model call, no budget spent — so the
+   *  jester can be seen working without waiting for its random beat. */
+  roamerTest: (): Promise<{ ok: boolean; actor?: string; target?: string; line?: string; error?: string }> =>
+    t.invoke('roamer:test'),
   /** The Slack ledger, newest first: inbound thread messages and our posts. */
   slackHistory: (): Promise<SlackHistoryEntry[]> => t.invoke('slack:history'),
   onSlackHistoryUpdated: (cb: () => void): (() => void) => {

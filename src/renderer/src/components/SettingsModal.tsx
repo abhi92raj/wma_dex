@@ -27,6 +27,7 @@ import { notifyArabicTerminalChangeAll } from '@/components/terminalPool';
 import { OFFERED_LANGUAGES, setLanguage } from '@/i18n';
 import { TASK_HYGIENE_DEFAULTS, TASK_HYGIENE_KEYS, resolveTaskHygiene, type TaskHygieneConfig, type TaskHygieneKey } from '@shared/taskHygiene';
 import { settingsKit } from './settings/classicChrome';
+import { ClassicSheet, CloseButton } from './settings/classicBits';
 import { createSettingsDraft } from './settings/draftStore';
 import { InfoTip, SettingsFrameProvider } from './settings/SettingsFrame';
 import { IntegrationsScreen } from './integrations/IntegrationsScreen';
@@ -223,6 +224,26 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
   const [roamerBudget, setRoamerBudget] = useState<number>(
     typeof cfgX.roamerDailyTokenBudget === 'number' ? cfgX.roamerDailyTokenBudget : 20000
   );
+  // The Roamer's instruction pop-up and its dummy test roam: the test runs
+  // the full delivery path on a free template line — no model call, no
+  // budget spent — so the jester can be seen working on demand.
+  const [roamerHelpOpen, setRoamerHelpOpen] = useState(false);
+  const [roamerTestBusy, setRoamerTestBusy] = useState(false);
+  const [roamerTestMsg, setRoamerTestMsg] = useState<string | null>(null);
+  const runRoamerTest = async () => {
+    setRoamerTestBusy(true);
+    setRoamerTestMsg(null);
+    try {
+      const r = await window.cth.roamerTest();
+      setRoamerTestMsg(r.ok
+        ? `Dummy roam sent — ${r.actor} → ${r.target}: “${r.line}”`
+        : (r.error ?? 'The test roam could not run.'));
+    } catch {
+      setRoamerTestMsg('The test roam could not run.');
+    } finally {
+      setRoamerTestBusy(false);
+    }
+  };
   const [autoModeOn, setAutoModeOn] = useState<boolean>(cfgX.autoMode !== false);
   const toggleAutoMode = async () => {
     const next = !autoModeOn;
@@ -761,6 +782,10 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               </span>
                             </div>
                             <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+                              <PixelButton variant="secondary" size="sm" onClick={() => setRoamerHelpOpen(true)}>How it works</PixelButton>
+                              <PixelButton variant="secondary" size="sm" disabled={roamerTestBusy} onClick={() => { void runRoamerTest(); }}>
+                                {roamerTestBusy ? 'Testing…' : 'Test bot'}
+                              </PixelButton>
                               <input aria-label="Roamer daily token budget" type="number" min={1000} max={200000} step={1000} value={roamerBudget}
                                 onChange={(e) => { const value = Number(e.target.value); if (Number.isFinite(value) && value >= 1000) { setRoamerBudget(value); stage({ roamerDailyTokenBudget: value }); } }} />
                               <PixelButton variant={roamerOn ? 'primary' : 'secondary'} size="sm" onClick={toggleRoamer}>
@@ -768,6 +793,30 @@ export function SettingsModal({ config, onClose, initialSection }: SettingsModal
                               </PixelButton>
                             </div>
                           </div>
+                          {roamerTestMsg && (
+                            <span style={{ fontSize: 12, lineHeight: '16px', color: 'var(--cth-ink-500)' }}>{roamerTestMsg}</span>
+                          )}
+                          {roamerHelpOpen && (
+                            <ClassicSheet onClose={() => setRoamerHelpOpen(false)} width={560} zIndex={1300} title="How the Roamer bot works">
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 18px 10px', boxShadow: 'inset 0 -1px 0 var(--cth-ink-300)' }}>
+                                <h2 style={{ margin: 0, fontFamily: 'var(--cth-font-display)', fontSize: 10, lineHeight: '14px', textTransform: 'uppercase', color: 'var(--cth-ink-900)', flex: 1 }}>How the Roamer bot works</h2>
+                                <CloseButton onClick={() => setRoamerHelpOpen(false)} title={t('common.cancel')} />
+                              </div>
+                              <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto', minHeight: 0, fontSize: 13, lineHeight: '20px', color: 'var(--cth-ink-700)' }}>
+                                <span><strong style={{ color: 'var(--cth-ink-900)' }}>What it does.</strong> Every so often — at a random time, between 45 minutes and 4 hours apart — an agent who is idle wanders over to a coworker and goofs around: one short line, in character. A tease, a compliment, a dare, a rumour, a fortune, a tiny prank. It knows how the characters feel about each other, so Dwight's line to Jim lands differently from Jim's line to Pam.</span>
+                                <span><strong style={{ color: 'var(--cth-ink-900)' }}>Who writes it.</strong> Michael's own model — the supervisor's provider — answers one tiny one-shot request. No session is started and no work is assigned; the line simply arrives in the coworker's inbox as mail that never asks for a reply.</span>
+                                <span><strong style={{ color: 'var(--cth-ink-900)' }}>The budget.</strong> Those requests are metered against the daily token budget you set here (an estimate, about 4 characters per token). The budget is a hard ceiling, not a target: once the day's spend reaches it — or if the model can't run — the bot switches to free built-in lines, so the office stays lively and the spend never grows past the cap.</span>
+                                <span><strong style={{ color: 'var(--cth-ink-900)' }}>Who gets picked.</strong> Only agents who are idle, never Michael, and never anyone archived, stopped, sleeping or on hold. While the bot is off, nothing is scheduled at all.</span>
+                                <span><strong style={{ color: 'var(--cth-ink-900)' }}>Test bot.</strong> Sends one dummy roam right now, using a free built-in line — no credits spent — labelled “Roamer test” in the inbox, so you can watch it work before turning the real thing on.</span>
+                                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                                  <PixelButton variant="secondary" size="sm" disabled={roamerTestBusy} onClick={() => { void runRoamerTest(); }}>
+                                    {roamerTestBusy ? 'Testing…' : 'Test bot'}
+                                  </PixelButton>
+                                  <PixelButton variant="primary" size="sm" onClick={() => setRoamerHelpOpen(false)}>Done</PixelButton>
+                                </div>
+                              </div>
+                            </ClassicSheet>
+                          )}
                           {/* Graphics: Auto, GPU or CPU only, from the next start. */}
                           {!isWebHost() && <GraphicsSetting />}
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
