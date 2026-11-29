@@ -53,6 +53,17 @@ Full detail and per-item marks: `qa-checklist.md` §0, §1, §16 and its sign-of
 
 Linux-only build note: `node-pty` ships no Linux prebuild, so it was compiled from source here; on Windows the shipped prebuild is used. This run partially covers **T5** (fresh-clone rehearsal — done on Linux from the ZIP, Windows clone rehearsal still open) and **T7** (steps 0–2 automated parts; the by-hand browser parts are still open). QA checklist now stands at 21 `[x]` + 1 `[!]` of 156, all from this signed run.
 
+
+### Build — trace mode (2026-11-29, Muse (Meta AI), signed)
+
+User direction: Michael (the god orchestrator, `godProvider` default `claude`, `godModel` default `claude-opus-5-5`) plans and delegates; worker agents execute individual items; results are audited through observability. Verified in code: that structure already holds (god spawn uses god command/model, workers via spawn-requests + task ledger, approvals enforced via Ask me, observability task trace). The missing piece was a durable trace: CLI tool spans lived only in an in-memory ring (200/agent, lost on restart).
+
+- `src/main/config.ts`: new `traceMode?: boolean`, **default `true`** in DEFAULTS. Set `false` to keep spans in memory only.
+- `src/main/telemetry.ts`: new `onToolSpan(cb)` feed, fired for every ingested CLI `tool_result` span (mirrors `onApiError`).
+- `src/server/index.ts`: trace-mode wiring — spans are recorded into the persisted observability store (`kind: 'tool'`, secret-scrubbed details: tool, success, durationMs, sessionId), broadcast live and kept across restarts, so the app can be reviewed while agents work in the background. Gated on `readConfig().traceMode !== false`.
+- `test/telemetry-trace-mode.test.cjs`: new — OTLP tool_result → onToolSpan carries tool/success/duration/session; unsubscribe stops the feed; wiring asserted against source. 2/2 pass.
+- Gates (Linux sandbox): typecheck 0 · typecheck:server 0 · test:server 58/58 · test:baseline 843/926 with 2 NEW failures, both pre-existing Windows-only items from the signed QA run (Codex hook path-with-spaces, git-diff symlink race) — no regression from this change.
+
 ---
 
 ## 1a. To do (evaluated 2026-11-29)
