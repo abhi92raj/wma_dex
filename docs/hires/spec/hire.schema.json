@@ -4,7 +4,10 @@
   "title": "Munder Difflin hire manifest (v1)",
   "description": "A portable, shareable agent role template for the Munder Difflin multi-agent harness. A manifest never auto-spawns an agent: importing it only pre-fills the Add-Agent modal for human review.",
   "type": "object",
-  "required": ["spec", "name"],
+  "required": [
+    "spec",
+    "name"
+  ],
   "additionalProperties": false,
   "properties": {
     "spec": {
@@ -31,17 +34,28 @@
       "type": "string",
       "maxLength": 24,
       "description": "Office cast sprite id (michael, jim, pam, dwight, kevin, angela, oscar, stanley, phyllis, andy, kelly, ryan, toby, creed, meredith). Unknown values fall back to the default sprite.",
-      "examples": ["pam", "dwight"]
+      "examples": [
+        "pam",
+        "dwight"
+      ]
     },
     "accent": {
       "type": "string",
       "maxLength": 24,
       "description": "Accent color name (coral, mint, sky, lemon, lilac, peach). Unknown values fall back to the default.",
-      "examples": ["mint"]
+      "examples": [
+        "mint"
+      ]
     },
     "provider": {
-      "enum": ["claude", "antigravity", "agy", "codex", "cursor"],
-      "description": "Which CLI the role is designed for. 'agy' is an alias for 'antigravity'. 'custom' is deliberately not allowed — a manifest can never choose an arbitrary local binary."
+      "enum": [
+        "claude",
+        "antigravity",
+        "agy",
+        "codex",
+        "cursor"
+      ],
+      "description": "Which CLI the role is designed for. 'agy' is an alias for 'antigravity'. 'custom' is deliberately not allowed \u2014 a manifest can never choose an arbitrary local binary."
     },
     "model": {
       "type": "string",
@@ -61,7 +75,10 @@
     "capabilities": {
       "type": "array",
       "maxItems": 12,
-      "items": { "type": "string", "maxLength": 40 },
+      "items": {
+        "type": "string",
+        "maxLength": 40
+      },
       "description": "Capability tags written to the hive registry (routing hints for the GOD orchestrator)."
     },
     "isolate": {
@@ -90,9 +107,13 @@
       "maxItems": 8,
       "items": {
         "type": "string",
-        "enum": ["md-hive-sync", "md-fetch-summarize", "md-audit"]
+        "enum": [
+          "md-hive-sync",
+          "md-fetch-summarize",
+          "md-audit"
+        ]
       },
-      "description": "Bundled skill ids to activate in the agent's workspace. References into the BUNDLED_SKILL_IDS allowlist only — never raw file paths. Only the built-in safe (read-only, no-secret) skills may be listed."
+      "description": "Bundled skill ids to activate in the agent's workspace. References into the BUNDLED_SKILL_IDS allowlist only \u2014 never raw file paths. Only the built-in safe (read-only, no-secret) skills may be listed."
     },
     "mcpServers": {
       "type": "array",
@@ -104,15 +125,19 @@
           "time",
           "fetch",
           "context7",
+          "terraform",
           "filesystem",
           "git",
-          "github-token",
-          "db",
-          "email-calendar",
-          "search-with-key"
+          "playwright",
+          "chrome-devtools",
+          "github",
+          "dbhub",
+          "mcp-toolbox-databases",
+          "brave-search",
+          "firecrawl"
         ]
       },
-      "description": "Default MCP catalog ids to enable for this agent. References into the MCP_CATALOG allowlist only — never raw specs. Safe-readonly entries (sequential-thinking, time, fetch, context7, filesystem, git) are pre-filled; write/secret entries (github-token, db, email-calendar, search-with-key) are surfaced for human consent at import and never auto-enabled."
+      "description": "Default MCP catalog ids to enable for this agent. References into the MCP_CATALOG allowlist only \u2014 never raw specs. Safe-readonly entries (sequential-thinking, time, fetch, context7, filesystem, git) are pre-filled; write/secret entries (github-token, db, email-calendar, search-with-key) are surfaced for human consent at import and never auto-enabled."
     }
   }
 }
