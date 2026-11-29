@@ -214,15 +214,18 @@ test('the settled result is a transient failure, so the poller retries', async (
     'the poller treats error-bearing failures as transient and retries the next tick');
 });
 
-test('downloadSlackFile arms a socket timeout (source check — index.ts imports electron)', () => {
-  // index.ts cannot load in a plain test, so pin the fix in the source the same
+test('downloadSlackFile arms a socket timeout (source check — its module is host-wired)', () => {
+  // The function cannot load in a plain test, so pin the fix in the source the same
   // way test/update-check-timeout.test.cjs pins updater.ts. A regression that
   // deletes the timeout must not pass silently; the full end-to-end download
   // stall lives in test/repro/bug-12.repro.cjs.
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src/main/index.ts'), 'utf8');
+  // downloadSlackFile moved from index.ts to src/core/slackFiles.ts in the
+  // web-port core extraction; the check follows it. Updated 2026-11-29 by
+  // Muse (Meta AI).
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/core/slackFiles.ts'), 'utf8');
   const fnStart = src.indexOf('function downloadSlackFile');
-  assert.notStrictEqual(fnStart, -1, 'downloadSlackFile not found in src/main/index.ts');
-  const body = src.slice(fnStart, src.indexOf('async function downloadSlackFiles', fnStart));
+  assert.notStrictEqual(fnStart, -1, 'downloadSlackFile not found in src/core/slackFiles.ts');
+  const body = src.slice(fnStart, src.indexOf('export async function downloadSlackFiles', fnStart));
   assert.ok(
     /req\.setTimeout\(/.test(body) && /req\.destroy\(/.test(body),
     'downloadSlackFile must arm req.setTimeout and destroy the request on it; a ' +

@@ -41,20 +41,21 @@ test('a missing engine with an installer installs on first run and does not bloc
   }
 });
 
-test('the repro: grok, antigravity and qwen are offered by the wizard but cannot install', () => {
+test('the repro, fixed: grok, antigravity and qwen are offered and install on first run', () => {
+  // This test was the repro for the bug in its old name: the wizard
+  // offered these three while the classifier called them not-installable
+  // and blocked onboarding on them. They have installers now, so the
+  // repro inverts: offered AND installable, never blocking. Updated
+  // 2026-11-29 by Muse (Meta AI).
   const s = statusesFor([]);
   const offered = AGENT_PROVIDER_PRESETS.filter((p) => canReceiveInbox(p.id)).map((p) => p.id);
   for (const id of ['grok', 'antigravity', 'qwen']) {
     assert.ok(offered.includes(id), `${id} is on the picker`);
     const a = classifyEngineAvailability(s, id);
-    assert.equal(a.state, 'not-installable', id);
-    assert.equal(engineBlocksOnboarding(a), true, id);
-    assert.equal(engineAvailabilityBadge(a), 'NOT INSTALLED');
-    const msg = engineAvailabilityMessage(a, 'Grok');
-    assert.match(msg, /not installed/);
-    assert.match(msg, /check again/);
-    assert.match(msg, /Claude Code/);
-    assert.doesNotMatch(msg, /[–—-]/, 'no dashes in user facing prose');
+    assert.equal(a.state, 'installs-on-first-run', id);
+    assert.equal(engineBlocksOnboarding(a), false, id);
+    assert.equal(engineAvailabilityBadge(a), 'INSTALLS ON FIRST RUN');
+    assert.equal(engineAvailabilityMessage(a, 'Grok'), null);
   }
 });
 

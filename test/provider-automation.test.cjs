@@ -66,7 +66,6 @@ test('each provider receives only its supported compaction syntax', () => {
 test('the focus rides along only where the TUI parses it', () => {
   const focus = 'keep the auth decisions';
   assert.equal(compactionCommandForProvider('claude', focus), `/compact ${focus}`);
-  assert.equal(compactionCommandForProvider('grok', focus), `/compact ${focus}`);
   assert.equal(compactionCommandForProvider('kimi', focus), `/compact ${focus}`);
   assert.equal(compactionCommandForProvider('pi', focus), `/compact ${focus}`);
   assert.equal(compactionCommandForProvider('qwen', focus), `/compress ${focus}`);
@@ -74,6 +73,11 @@ test('the focus rides along only where the TUI parses it', () => {
   // codex/opencode ignore trailing text, so it must be dropped, not typed.
   assert.equal(compactionCommandForProvider('codex', focus), '/compact');
   assert.equal(compactionCommandForProvider('opencode', focus), '/compact');
+  // Grok too, despite its docs: field finding F5 (Grok 1.0.70) — with text
+  // appended the line stayed in Grok's box and a further Enter did
+  // nothing, so providerAutomation sets compactTakesFocus: false for it.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  assert.equal(compactionCommandForProvider('grok', focus), '/compact');
 
   // Omitting the message keeps the trigger default, not a bare command.
   assert.equal(

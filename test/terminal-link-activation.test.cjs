@@ -44,11 +44,18 @@ test('the URL branch opens only through the guarded opener, and only once', () =
   // A second openExternal call site would be a way around the gate above.
   assert.equal(src.split('openExternal').length - 1, 1,
     'openExternal appears more than once in terminalPool.ts');
+  // The open now goes through the openTerminalUrl helper (the file's one
+  // openExternal caller); the provider's URL activate calls THAT, gated.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  const helper = src.indexOf('async function openTerminalUrl');
+  assert.ok(helper > 0 && src.indexOf('openExternal', helper) < src.indexOf('\n}', helper),
+    'openTerminalUrl is not the guarded opener');
   const body = providerBody();
-  const call = body.indexOf('openExternal');
+  const call = body.indexOf('openTerminalUrl(url)');
+  assert.ok(call > 0, 'the URL branch does not open through the helper');
   const gate = body.lastIndexOf('metaKey', call);
   assert.ok(gate > 0 && call - gate < 400,
-    'the openExternal call is not behind a modifier gate');
+    'the openTerminalUrl call is not behind a modifier gate');
 });
 
 test('the URL branch never reaches the filesystem verdicts', () => {
