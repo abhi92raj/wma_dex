@@ -122,13 +122,21 @@ export interface CustomAvatar {
 
 export const CUSTOM_PREFIX = 'custom:';
 export const PRESET_PREFIX = 'preset:';
+/** The theme-native characters (seasonCharacters.ts in the renderer):
+ *  people who belong to a season the way the cast belongs to the office.
+ *  A fourth kind of character id, resolved by the same two lookups that
+ *  resolve the other three (castMemberFor, resolveRecipe). */
+export const SEASON_PREFIX = 'season:';
 export type CustomAvatarId = `custom:${string}`;
 export type PresetAvatarId = `preset:${number}`;
+export type SeasonAvatarId = `season:${string}`;
 
 export function isCustomAvatarId(id: string): id is CustomAvatarId { return id.startsWith(CUSTOM_PREFIX); }
 export function isPresetAvatarId(id: string): id is PresetAvatarId { return id.startsWith(PRESET_PREFIX); }
 export function customAvatarId(id: string): CustomAvatarId { return `${CUSTOM_PREFIX}${id}`; }
 export function presetAvatarId(n: number): PresetAvatarId { return `${PRESET_PREFIX}${n}`; }
+export function isSeasonAvatarId(id: string): id is SeasonAvatarId { return id.startsWith(SEASON_PREFIX); }
+export function seasonAvatarId(id: string): SeasonAvatarId { return `${SEASON_PREFIX}${id}`; }
 /** The number after `preset:`, or null when the id is not a valid preset. */
 export function presetIndexOf(id: string): number | null {
   if (!isPresetAvatarId(id)) return null;

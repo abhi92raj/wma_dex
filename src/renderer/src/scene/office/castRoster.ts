@@ -24,12 +24,15 @@
 import {
   type CustomAvatarId,
   type PresetAvatarId,
+  type SeasonAvatarId,
   CUSTOM_PREFIX,
   isCustomAvatarId,
+  isSeasonAvatarId,
   presetIndexOf,
   presetRecipe,
   rgbToHex
 } from '@shared/avatars';
+import { seasonCharacterFor } from './seasonCharacters';
 import { getCustomAvatar } from './avatarRegistry';
 
 /** The cast that ships with the app. Closed on purpose: portraitArt's
@@ -41,7 +44,7 @@ export type BuiltinCharacterName =
   | 'toby' | 'creed' | 'meredith';
 
 /** Anything an agent's `character` field may hold. See the header. */
-export type OfficeCharacterName = BuiltinCharacterName | CustomAvatarId | PresetAvatarId;
+export type OfficeCharacterName = BuiltinCharacterName | CustomAvatarId | PresetAvatarId | SeasonAvatarId;
 
 export interface CastMember {
   name: OfficeCharacterName;
@@ -91,6 +94,10 @@ export function castMemberFor(name: string): CastMember | undefined {
   if (isCustomAvatarId(name)) {
     const a = getCustomAvatar(name.slice(CUSTOM_PREFIX.length));
     return a ? { name, displayName: a.name, shirt: rgbToHex(a.recipe.c1), blurb: a.name } : undefined;
+  }
+  if (isSeasonAvatarId(name)) {
+    const c = seasonCharacterFor(name);
+    return c ? { name, displayName: c.name, shirt: rgbToHex(c.recipe.c1), blurb: `${c.role} — ${c.blurb}` } : undefined;
   }
   const p = presetIndexOf(name);
   if (p !== null) {
