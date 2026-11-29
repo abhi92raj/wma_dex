@@ -93,6 +93,13 @@ User direction: Michael (the god orchestrator, `godProvider` default `claude`, `
 - **Pinned by test:** `test/kraken-village.test.cjs` (3/3) — every seat in `themeRegistry` has exactly one house, house names are unique, skills line up with seats, and the 'kraken' word is wired through season/config/CSS. Gates: typecheck 0, typecheck:server 0, build:web 0 (the built bundle contains the Kraken palette and window layer; the village module is exercised by its test and is the data source the floor signage will read), test:server green.
 - **Not yet done, honestly:** the Pixi floor itself still renders the office map under the Kraken palette — a painted village floor (a Tiled map with townhall and house sprites replacing the office map) is a separate art/map job, and the cast does not yet wear builder gear the way Halloween has costumes. The season is selectable today via `seasonalTheme: 'kraken'` in config, the same way Halloween is stored.
 
+
+### All themes made reachable: Settings theme picker (2026-11-29, Muse (Meta AI), signed)
+
+- **Gap found:** the season existed only as a config word — no control anywhere in Settings could set it, so Halloween (and now Kraken) were not actually reachable from the app's UI in this build.
+- **Fix:** Settings → General → Environment gains a **Theme** row with three buttons — **General / Halloween / Kraken Village** — following the section's own staged-Save pattern: the pick stages `seasonalTheme` into the one Save write, picking what is already stored stages nothing, and `App.tsx`'s existing mirror applies the saved season live. The row is not hidden in web mode (unlike the desktop-only rows around it), so the themes are reachable in the web app too.
+- Pinned by `test/kraken-village.test.cjs` (now 4/4): Settings offers all three season words and stages `seasonalTheme`. Gates: typecheck 0, build:web 0 — "Kraken Village" is present in the built bundle.
+
 ---
 
 ## 1a. To do (evaluated 2026-11-29)
