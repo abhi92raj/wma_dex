@@ -44,6 +44,7 @@ import {
 import { getCustomAvatar } from './avatarRegistry';
 import { CAST_COSTUMES, costumeForRecipe, costumeRecipe, paintCostume, type Costume, type Px } from './costumes';
 import { CAST_GEAR, gearForRecipe, gearRecipe, paintGear, type Gear } from './krakenGear';
+import { CAST_SPRING, CAST_WINTER, dressRecipe, paintDress, springDressForRecipe, winterDressForRecipe, type Dress, type SeasonDressSeason } from './seasonDress';
 
 // Re-exported from castRoster so nothing that only needs the SIZE has to pull
 // this module in. See castRoster.ts.
@@ -805,11 +806,12 @@ function defaultPants(r: AvatarRecipe): RGB {
 }
 
 /** Portrait bust: shoulders-height clothing + front head group. `r` is migrated. */
-function compose(r: AvatarRecipe, costume: Costume | null = null, gear: Gear | null = null): Buf {
+function compose(r: AvatarRecipe, costume: Costume | null = null, gear: Gear | null = null, dress: { season: SeasonDressSeason; d: Dress } | null = null): Buf {
   CUR_W = PORTRAIT_W; CUR_H = PORTRAIT_H;
   const buf = new Uint8ClampedArray(PORTRAIT_W * PORTRAIT_H * 4);
   if (costume) r = migrateRecipe(costumeRecipe(r, costume));
   if (gear) r = migrateRecipe(gearRecipe(r, gear));
+  if (dress) r = migrateRecipe(dressRecipe(r, dress.season, dress.d));
   const c = garmentCtx(r);
   const art = GARMENT_ART[r.cloth];
   drawClothing(buf, r.cloth, r.c1, r.c2, r.tie, r.skin, c.heavy);
@@ -819,16 +821,18 @@ function compose(r: AvatarRecipe, costume: Costume | null = null, gear: Gear | n
   art?.over?.(buf, c, false);
   if (costume) paintCostume(pxFor(buf), costume, { T: 19, scene: false, back: false, r });
   if (gear) paintGear(pxFor(buf), gear, { T: 19, scene: false, back: false, r });
+  if (dress) paintDress(pxFor(buf), dress.season, dress.d, { T: 19, scene: false, back: false, r });
   outlinePass(buf);
   return buf;
 }
 
 /** Full-body 18×32 scene sprite. `back=false` reuses the portrait's exact face. */
-function composeScene(r: AvatarRecipe, phase: number, back: boolean, costume: Costume | null = null, gear: Gear | null = null): Buf {
+function composeScene(r: AvatarRecipe, phase: number, back: boolean, costume: Costume | null = null, gear: Gear | null = null, dress: { season: SeasonDressSeason; d: Dress } | null = null): Buf {
   CUR_W = SCENE_W; CUR_H = SCENE_H;
   const buf = new Uint8ClampedArray(SCENE_W * SCENE_H * 4);
   if (costume) r = migrateRecipe(costumeRecipe(r, costume));
   if (gear) r = migrateRecipe(gearRecipe(r, gear));
+  if (dress) r = migrateRecipe(dressRecipe(r, dress.season, dress.d));
   const c = garmentCtx(r);
   const art = GARMENT_ART[r.cloth];
   drawSceneTorso(buf, r, back);
@@ -840,6 +844,7 @@ function composeScene(r: AvatarRecipe, phase: number, back: boolean, costume: Co
   if (!back) art?.over?.(buf, c, true);
   if (costume) paintCostume(pxFor(buf), costume, { T: 18, scene: true, back, r });
   if (gear) paintGear(pxFor(buf), gear, { T: 18, scene: true, back, r });
+  if (dress) paintDress(pxFor(buf), dress.season, dress.d, { T: 18, scene: true, back, r });
   outlinePass(buf);
   return buf;
 }
@@ -903,18 +908,38 @@ export function gearOf(recipe: AvatarRecipe): Gear | null {
   const name = CAST_NAME_OF.get(recipe);
   return (name && CAST_GEAR[name]) || gearForRecipe(recipe);
 }
-const cacheKey = (m: AvatarRecipe, c: Costume | null, g: Gear | null = null) => (c ? `${recipeKey(m)}|costume:${c}` : g ? `${recipeKey(m)}|gear:${g}` : recipeKey(m));
+const cacheKey = (m: AvatarRecipe, c: Costume | null, g: Gear | null = null, d: { season: SeasonDressSeason; d: Dress } | null = null) => (c ? `${recipeKey(m)}|costume:${c}` : g ? `${recipeKey(m)}|gear:${g}` : d ? `${recipeKey(m)}|dress:${d.season}:${d.d}` : recipeKey(m));
+// Winter and Spring dress the cast too (seasonDress.ts), each gated on its
+// own season word on the page, the same way. One dress code per season:
+// costume (halloween) wins over gear (kraken) wins over dress.
+let dressOverride: SeasonDressSeason | null | undefined = undefined;
+export function setDressOverride(on: SeasonDressSeason | null): void { dressOverride = on; }
+export function dressOf(recipe: AvatarRecipe): { season: SeasonDressSeason; d: Dress } | null {
+  let season: SeasonDressSeason | null = null;
+  if (dressOverride !== undefined) season = dressOverride;
+  else {
+    try {
+      const v = (globalThis as { document?: Document }).document?.documentElement?.dataset?.cthSeason;
+      if (v === 'winter' || v === 'spring') season = v;
+    } catch { /* no page: no dress */ }
+  }
+  if (!season) return null;
+  const name = CAST_NAME_OF.get(recipe);
+  if (season === 'winter') return { season, d: (name && CAST_WINTER[name]) || winterDressForRecipe(recipe) };
+  return { season, d: (name && CAST_SPRING[name]) || springDressForRecipe(recipe) };
+}
 
 /** The 18×28 bust for a recipe, RGBA. */
 export function portraitBufFor(recipe: AvatarRecipe): Buf {
   const costume = costumeOf(recipe);
   const gear = costume ? null : gearOf(recipe);
+  const dress = costume || gear ? null : dressOf(recipe);
   const m = migrateRecipe(recipe);
-  const k = cacheKey(m, costume, gear);
+  const k = cacheKey(m, costume, gear, dress);
   let buf = bufCache.get(k);
   if (!buf) {
     if (bufCache.size >= CACHE_CAP) bufCache.clear();
-    buf = compose(m, costume, gear);
+    buf = compose(m, costume, gear, dress);
     bufCache.set(k, buf);
   }
   return buf;
@@ -929,14 +954,15 @@ export function portraitBuf(name: OfficeCharacterName | string): Buf {
 export function sceneFrameBufsFor(recipe: AvatarRecipe): SceneFrames {
   const costume = costumeOf(recipe);
   const gear = costume ? null : gearOf(recipe);
+  const dress = costume || gear ? null : dressOf(recipe);
   const m = migrateRecipe(recipe);
-  const k = cacheKey(m, costume, gear);
+  const k = cacheKey(m, costume, gear, dress);
   let frames = sceneCache.get(k);
   if (!frames) {
     if (sceneCache.size >= CACHE_CAP) sceneCache.clear();
     frames = {
-      front: [0, 1, 2].map((ph) => composeScene(m, ph, false, costume, gear)),
-      back: [0, 1, 2].map((ph) => composeScene(m, ph, true, costume, gear)),
+      front: [0, 1, 2].map((ph) => composeScene(m, ph, false, costume, gear, dress)),
+      back: [0, 1, 2].map((ph) => composeScene(m, ph, true, costume, gear, dress)),
     };
     sceneCache.set(k, frames);
   }
