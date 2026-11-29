@@ -113,3 +113,33 @@ test('character relationships drive the café exchanges', () => {
   const floor = read('src/renderer/src/scene/office/OfficeFloor.tsx');
   assert.match(floor, /pickExchange\(character, Math\.floor\(Math\.random\(\) \* 1e6\), partnerCharacter\)/, 'the floor passes the table-mate');
 });
+
+test('winter and spring are complete seasons, behaviours included', () => {
+  const season = read('src/renderer/src/design/season.ts');
+  for (const w of ["'winter'", "'spring'"]) assert.ok(season.includes(w), `season axis knows ${w}`);
+  const css = read('src/renderer/src/design/season.css');
+  for (const w of ['winter', 'spring']) {
+    const blocks = css.split(`[data-cth-season='${w}']`).length - 1;
+    assert.ok(blocks >= 4, `${w} palette covers professional light/dark + office light/dark (${blocks})`);
+  }
+  for (const layer of ['WinterLayer', 'SpringLayer']) {
+    const src = read(`src/renderer/src/components/${layer}.tsx`);
+    assert.match(src, /useSeason\(\)/, `${layer} reads the season`);
+    assert.match(src, /prefers-reduced-motion/, `${layer} documents its reduced-motion behaviour`);
+  }
+  const main = read('src/renderer/src/main.tsx');
+  assert.ok(main.includes('<WinterLayer />') && main.includes('<SpringLayer />'), 'both layers are mounted');
+  const dress = loadTs('src/renderer/src/scene/office/seasonDress.ts');
+  const costumes = read('src/renderer/src/scene/office/costumes.ts');
+  const castNames = [...costumes.matchAll(/^  (\w+): '(?:[a-z-]+)',$/gm)].map((m) => m[1]);
+  for (const name of castNames) {
+    assert.ok(dress.CAST_WINTER[name], `${name} has winter dress`);
+    assert.ok(dress.CAST_SPRING[name], `${name} has spring dress`);
+  }
+  const modal = read('src/renderer/src/components/SettingsModal.tsx');
+  assert.match(modal, /pickSeason\('winter'\)/, 'Settings offers Winter');
+  assert.match(modal, /pickSeason\('spring'\)/, 'Settings offers Spring');
+  const upd = read('src/main/configUpdate.ts');
+  assert.match(upd, /'winter'/, 'config sanitiser accepts winter');
+  assert.match(upd, /'spring'/, 'config sanitiser accepts spring');
+});
