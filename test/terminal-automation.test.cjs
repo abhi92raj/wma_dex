@@ -6,12 +6,11 @@ const loadTs = require('./load-ts.cjs');
 
 const {
   canAutomateTerminal,
-  isStaleTerminalDraft,
   opensInteractiveTerminalUi,
   shouldFollowTerminalOutput,
   terminalAutomationBlock,
   isStaleTerminalPicker,
-  STALE_INPUT_MS,
+  settleDraft,
   STALE_PICKER_MS
 } = loadTs('src/renderer/src/components/terminalAutomation.ts');
 
@@ -42,20 +41,29 @@ test('terminal automation waits for user drafts and interactive states', () => {
   assert.equal(canAutomateTerminal({ ...ready, settleUntil: 101 }, 100), false);
 });
 
-test('an abandoned draft stops blocking delivery once it goes stale', () => {
+test('a draft blocks delivery at any age; a phantom draft is settled by the empty line', () => {
+  // The half-hour draft expiry was REMOVED on purpose (the module header
+  // records why: the queued message got typed after the person's text and
+  // the two fused into one prompt — the R7 fault by another road). A real
+  // draft now holds at any age; what expires is the PHANTOM draft, via
+  // settleDraft reading the rendered prompt line. Updated 2026-11-29 by
+  // Muse (Meta AI).
   const typedAt = 1_000_000;
   const draft = {
     exited: false, pickerOpen: false, inputDirty: true,
     settleUntil: 0, inputDirtyAt: typedAt
   };
-  // Fresh draft: the user is mid-sentence, automation must not type over it.
   assert.equal(canAutomateTerminal(draft, typedAt + 1), false);
-  assert.equal(isStaleTerminalDraft(draft, typedAt + 1), false);
-  // Untouched past the window: the queue must not stay wedged forever.
-  assert.equal(isStaleTerminalDraft(draft, typedAt + STALE_INPUT_MS), true);
-  assert.equal(canAutomateTerminal(draft, typedAt + STALE_INPUT_MS), true);
-  // A draft with no timestamp keeps the old never-expires behavior.
-  assert.equal(canAutomateTerminal({ ...draft, inputDirtyAt: undefined }, typedAt + 1e9), false);
+  assert.equal(canAutomateTerminal(draft, typedAt + 1e12), false, 'a draft no longer expires by age');
+  // Phantom: the line reads empty, so the count clears for good.
+  const phantom = { lineBuf: 'x', inputDirty: true };
+  assert.equal(settleDraft(phantom, false), false);
+  assert.equal(phantom.inputDirty, false);
+  assert.equal(phantom.lineBuf, '');
+  // A line with text keeps the draft; an unreadable line changes nothing.
+  const real = { lineBuf: 'hello', inputDirty: true };
+  assert.equal(settleDraft(real, true), true);
+  assert.equal(settleDraft(real, null), true);
 });
 
 test('an abandoned picker stops blocking delivery once it goes stale', () => {
@@ -92,11 +100,12 @@ test('automation block reports why delivery is held', () => {
   );
 });
 
-test('the user owns the prompt for a long time before automation takes it', () => {
-  // Half an hour, both blocks. A 60s window fired while the user had merely
-  // paused to think; treating a live draft as abandoned is the expensive
-  // mistake, and parking a queued message a while longer is the cheap one.
-  assert.equal(STALE_INPUT_MS, 1_800_000);
+test('the user owns the prompt: the picker expires at half an hour, a draft does not', () => {
+  // Half an hour for the picker: a 60s window fired while the user had
+  // merely paused to think. The draft has no window any more (see the
+  // module header) — treating a live draft as abandoned is the expensive
+  // mistake, and parking a queued message is the cheap one. Updated
+  // 2026-11-29 by Muse (Meta AI).
   assert.equal(STALE_PICKER_MS, 1_800_000);
 
   const at = 1_000_000;
@@ -108,11 +117,9 @@ test('the user owns the prompt for a long time before automation takes it', () =
   assert.equal(canAutomateTerminal(draft, at + 600_000), false);
   assert.equal(canAutomateTerminal(picker, at + 600_000), false);
 
-  // Past the window delivery proceeds — it types AFTER whatever is on the line
-  // (the two fuse into one prompt). Automation never erases the user's text and
-  // never closes the user's menu, so there is nothing to undo either way.
-  assert.equal(canAutomateTerminal(draft, at + STALE_INPUT_MS), true);
+  // Past the window the PICKER releases; the draft still holds.
   assert.equal(canAutomateTerminal(picker, at + STALE_PICKER_MS), true);
+  assert.equal(canAutomateTerminal(draft, at + STALE_PICKER_MS), false);
 });
 
 test('terminal output follows only when already at the bottom', () => {

@@ -82,18 +82,24 @@ test('the new events stay anonymous by construction', () => {
 
 const main = fs.readFileSync(path.resolve(__dirname, '..', 'src/main/index.ts'), 'utf8');
 
+// The spawn funnel moved out of index.ts into src/core/spawnAgent.ts
+// (the web-port core extraction); the wiring — same calls, same shapes —
+// lives there now. index.ts keeps the install-PTY exit and onboarding
+// sites asserted below. Updated 2026-11-29 by Muse (Meta AI).
+const spawnAgent = fs.readFileSync(path.resolve(__dirname, '..', 'src/core/spawnAgent.ts'), 'utf8');
+
 test('agent_spawn_attempted fires once per attempt, gated against the install relaunch', () => {
-  assert.match(main, /if \(!opts\.noAutoInstall\) analytics\.track\('agent_spawn_attempted', \{ provider \}\);/);
+  assert.match(spawnAgent, /if \(!opts\.noAutoInstall\) analytics\.track\('agent_spawn_attempted', \{ provider \}\);/);
 });
 
 test('the real spawn reports both success and failure', () => {
-  assert.match(main, /if \(res\.ok\) analytics\.track\('agent_spawned', \{ provider \}\);/);
-  assert.match(main, /else analytics\.track\('agent_spawn_failed', \{ provider, reason: spawnFailReason\(res\.error\) \}\);/);
+  assert.match(spawnAgent, /if \(res\.ok\) analytics\.track\('agent_spawned', \{ provider \}\);/);
+  assert.match(spawnAgent, /else analytics\.track\('agent_spawn_failed', \{ provider, reason: spawnFailReason\(res\.error\) \}\);/);
 });
 
 test('the missing-CLI branch distinguishes installer-running, Mode 2, and spawn error', () => {
-  assert.match(main, /analytics\.track\('agent_install_started', \{ provider, rung: rung\.kind \}\);/);
-  assert.match(main, /analytics\.track\('agent_spawn_failed', \{ provider, reason: 'cli_missing' \}\);/);
+  assert.match(spawnAgent, /analytics\.track\('agent_install_started', \{ provider, rung: rung\.kind \}\);/);
+  assert.match(spawnAgent, /analytics\.track\('agent_spawn_failed', \{ provider, reason: 'cli_missing' \}\);/);
 });
 
 test('the install-PTY exit reports whether the auto-installer completed', () => {

@@ -165,7 +165,9 @@ test('hive.writeTasks can still empty the ledger', (t) => {
 
   hive.writeTasks([richCard(), { id: 'other', title: 'Other', status: 'todo' }]);
   hive.writeTasks([{ id: 'other', title: 'Other', status: 'todo' }]);
-  assert.deepEqual(ledger().map((t) => t.id), ['other']);
+  // Cards are stored under canonical ids now; the caller's id rides as
+  // `alias`. Updated 2026-11-29 by Muse (Meta AI).
+  assert.deepEqual(ledger().map((t) => t.alias), ['other']);
 
   hive.writeTasks([]);
   assert.deepEqual(ledger(), []);

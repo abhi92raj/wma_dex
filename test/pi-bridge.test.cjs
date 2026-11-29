@@ -279,9 +279,19 @@ test('generated Pi bridge preserves tool identity and breaker semantics', async 
       breaker.recordToolUse('pi-bridge-test', frame.tool_name, frame.tool_input);
     }
     const first = tick(breaker, 1_000_000);
-    const second = tick(breaker, 1_030_000);
     assert.equal(first.state.level, 'steering');
+    // The ladder now climbs on NEW evidence only (breaker.ts, 0.5.6): the
+    // same count read twice is the same evidence and merely HOLDS the
+    // level. A ninth identical call is new evidence and escalates. This
+    // test read the same eight calls twice; updated 2026-11-29 by Muse
+    // (Meta AI).
+    bridge.handlers.get('tool_result')({ toolName: 'bash', input: { command: 'git status' } });
+    await bridge.flush();
+    for (const frame of bridge.frames.slice(-1)) {
+      breaker.recordToolUse('pi-bridge-test', frame.tool_name, frame.tool_input);
+    }
+    const second = tick(breaker, 1_030_000);
     assert.equal(second.state.level, 'constrained');
-    assert.match(second.state.reason, /8× identical tool call \(bash\)/);
+    assert.match(second.state.reason, /9× identical tool call \(bash\)/);
   });
 });

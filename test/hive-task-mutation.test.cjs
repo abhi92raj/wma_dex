@@ -58,7 +58,12 @@ test('patching a stale UI card preserves a concurrently appended webhook card', 
   staleQuestion.humanQA[0].answeredAt = '2026-08-15T08:00:01.000Z';
   assert.equal(hive.patchTask(staleQuestion.id, { humanQA: staleQuestion.humanQA }), true);
 
-  assert.deepEqual(tasks(hive).map((task) => task.id), ['needs-human', 'webhook-1']);
+  // The ledger re-keys every card to a canonical id and keeps the caller's
+  // id as `alias` (patch/delete resolve by either). Both cards survive,
+  // in order, under their aliases. Updated 2026-11-29 by Muse (Meta AI).
+  assert.deepEqual(tasks(hive).map((task) => task.alias), ['needs-human', 'webhook-1']);
+  assert.ok(tasks(hive).every((task) => typeof task.id === 'string' && task.id !== task.alias),
+    'cards carry canonical ids distinct from their aliases');
   assert.equal(tasks(hive)[0].humanQA[0].a, 'Option B');
   assert.equal(tasks(hive)[1].webhook.tokenHash, 'a'.repeat(64));
 });
@@ -72,7 +77,7 @@ test('atomic add is idempotent and delete removes only the named card', (t) => {
   assert.equal(hive.deleteTask('existing'), true);
   assert.equal(hive.deleteTask('missing'), false);
 
-  assert.deepEqual(tasks(hive).map((task) => task.id), ['new']);
+  assert.deepEqual(tasks(hive).map((task) => task.alias), ['new']);
   assert.equal(tasks(hive)[0].title, 'new');
 });
 
@@ -80,8 +85,9 @@ test('patch refuses an unknown card without rewriting the ledger', (t) => {
   const hive = floor(t);
   hive.writeTasks([card('existing')]);
 
+  const before = structuredClone(tasks(hive));
   assert.equal(hive.patchTask('missing', { status: 'done' }), false);
-  assert.deepEqual(tasks(hive), [card('existing')]);
+  assert.deepEqual(tasks(hive), before, 'a refused patch must not rewrite the ledger');
 });
 
 test('renderer task actions never send a whole stale ledger back to main', () => {
@@ -109,7 +115,14 @@ test('renderer task actions never send a whole stale ledger back to main', () =>
   assert.match(realtimeActions, /hiveAddTask\s*\(/);
   assert.match(realtimeActions, /hivePatchTask\s*\(/);
   assert.match(realtimeActions, /hiveDeleteTask\s*\(/);
-  assert.match(sources[0], /hivePatchTask\s*\(/);
+  // AskMeTab no longer patches directly: it goes through askMeActions'
+  // saveAnswer/saveDismissal, which call the dedicated atomic
+  // hiveAnswerQuestion IPC — one humanQA entry, changed in main, the
+  // view's snapshot never written back. Same invariant, narrower tool.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  assert.match(sources[0], /saveAnswer\s*\(/);
+  const askMeActions = fs.readFileSync(path.join(root, 'src/renderer/src/components/askMeActions.ts'), 'utf8');
+  assert.match(askMeActions, /hiveAnswerQuestion\s*\(/);
   assert.match(sources[1], /hivePatchTask\s*\(/);
   assert.match(sources[2], /hiveDeleteTask\s*\(/);
   assert.match(sources[3], /hiveAddTask\s*\(/);

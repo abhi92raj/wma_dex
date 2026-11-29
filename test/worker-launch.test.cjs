@@ -78,15 +78,25 @@ test('an explicit stance wins for non-claude providers too (no doubled flag)', (
 });
 
 test('a provider whose preset declares no auto flag gets nothing appended', () => {
-  assert.deepEqual(launch({ requestCommand: 'opencode', autoMode: true }).args, []);
+  // opencode used to be that provider; its preset has since gained
+  // `--auto` (an agent stopped dead on a permission ask — see the preset),
+  // so it now appends like the rest. A tool no preset knows stays bare.
+  // Updated 2026-11-29 by Muse (Meta AI).
+  assert.deepEqual(launch({ requestCommand: 'opencode', autoMode: true }).args, ['--auto']);
   assert.deepEqual(launch({ requestCommand: 'my-own-tool', autoMode: true }).args, []);
 });
 
 test('a multi-token auto flag appends whole, and the stance check is by token', () => {
-  // copilot's flag starts with `-s`; a substring check would read the `-s` inside
-  // --summarize as an explicit stance and skip the append.
+  // copilot's flag is two tokens since the 0.5.3 interactive switch
+  // ('--allow-all-tools --no-ask-user'; the old print-mode `-s` is gone).
+  // It appends WHOLE, and the stance check reads the flag's leading token
+  // as a token: '--summarize' does not contain a stance, while a request
+  // already carrying '--allow-all-tools' chose its own and gets nothing
+  // appended. Updated 2026-11-29 by Muse (Meta AI).
   const l = launch({ requestCommand: 'copilot --summarize', autoMode: true });
-  assert.deepEqual(l.args, ['--summarize', '-s', '--allow-all-tools', '--no-ask-user']);
+  assert.deepEqual(l.args, ['--summarize', '--allow-all-tools', '--no-ask-user']);
+  const own = launch({ requestCommand: 'copilot --allow-all-tools', autoMode: true });
+  assert.deepEqual(own.args, ['--allow-all-tools']);
 });
 
 test("an explicit request provider picks that provider's flag for a custom binary", () => {
@@ -101,10 +111,10 @@ test('a missing command resolves from an explicit provider before the configured
   assert.deepEqual(l.args, ['-a', 'never', '-s', 'workspace-write']);
 });
 
-test('provider-only resolution honors providers whose auto-mode stance is config-based', () => {
+test('provider-only resolution honors the provider preset flag (opencode)', () => {
   const l = launch({ requestProvider: 'opencode', defaultCommand: 'claude', autoMode: true });
   assert.equal(l.bin, 'opencode');
-  assert.deepEqual(l.args, []);
+  assert.deepEqual(l.args, ['--auto']);
 });
 
 test('custom and invalid providers preserve the configured command fallback', () => {
