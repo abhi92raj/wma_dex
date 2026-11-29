@@ -105,14 +105,20 @@ test('resolveCommand returns a non-plain name unchanged — it never reaches the
 
 test('pty.ts resolver validates before which/where', () => {
   const src = readSrc('src/main/pty.ts');
-  // The guard must sit in resolveCommandUncached and precede the spawnSync('where')
-  // and the captureFromLoginShell(`which …`) calls, and `where` must not run under
-  // a shell (which would re-parse the argument).
+  // The guard must sit in resolveCommandUncached and precede the
+  // spawnSync('where') call, and `where` must not run under a shell (which
+  // would re-parse the argument). The POSIX branch no longer interpolates
+  // the name into a login-shell `which` at all — it walks the PATH folders
+  // itself — so there is no interpolation left for the guard to precede;
+  // pin that absence too. A path-like command (one carrying a separator)
+  // passes through before the guard, checked only for existence. Updated
+  // 2026-11-29 by Muse (Meta AI).
   assert.match(src, /if \(!isSafeCommandName\(command\)\) return \{ path: command, found: false \};/);
   assert.doesNotMatch(src, /spawnSync\('where', \[command\], \{ encoding: 'utf8', timeout: 3000, shell: true \}\)/);
   const guardAt = src.indexOf('if (!isSafeCommandName(command)) return { path: command, found: false };');
-  const whichAt = src.indexOf('captureFromLoginShell(`which ${command}`)');
-  assert.ok(guardAt > 0 && whichAt > guardAt, 'the guard must precede the `which` interpolation');
+  const whereAt = src.indexOf("spawnSync('where', [command]");
+  assert.ok(guardAt > 0 && whereAt > guardAt, 'the guard must precede the `where` call');
+  assert.ok(!src.includes('which ${command}'), 'the name must never be interpolated into a shell command');
 });
 
 test('index.ts validates the bin at the spawn-request intake', () => {

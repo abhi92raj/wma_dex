@@ -45,7 +45,13 @@ test('an over-long alias root is rejected instead of failing at bind time', () =
   assert.equal(codexRemoteSocketFits(codexRemoteAliasPath('/h/.codex', 'a')), true);
 });
 
-test('remote endpoint precedes both fresh and resumed Codex invocations', () => {
+test('remote endpoint precedes fresh Codex invocations, and resumes stay local', () => {
+  // The resume half of this test inverted by design (codexRemote.ts):
+  // a resumed session on the shared app-server refuses its permission
+  // flags and sits on a hooks popup, while the local TUI takes all of
+  // them (codex resume --help, 0.164.0) — so a resume never gains
+  // --remote, and one already carrying it has it taken off. Updated
+  // 2026-11-29 by Muse (Meta AI).
   const endpoint = 'unix:///tmp/munder-codex/a/app-server-control/app-server-control.sock';
   assert.deepEqual(
     withCodexRemoteArgs(['--model', 'gpt-5.6-sol', 'hello'], endpoint),
@@ -53,10 +59,10 @@ test('remote endpoint precedes both fresh and resumed Codex invocations', () => 
   );
   assert.deepEqual(
     withCodexRemoteArgs(['resume', 'session-id', '--model', 'gpt-5.6-sol'], endpoint),
-    ['--remote', endpoint, 'resume', 'session-id', '--model', 'gpt-5.6-sol']
+    ['resume', 'session-id', '--model', 'gpt-5.6-sol']
   );
   assert.deepEqual(
     withCodexRemoteArgs(['--remote', endpoint, 'resume'], endpoint),
-    ['--remote', endpoint, 'resume']
+    ['resume']
   );
 });

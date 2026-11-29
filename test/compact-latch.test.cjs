@@ -75,12 +75,21 @@ const hive = fs.readFileSync(
 );
 
 test('(a) fire() refuses an undeliverable agent BEFORE it enqueues', () => {
-  assert.match(hive, /if \(!canDeliverToAgent\(a\.status, ptyQuietMs\(a\.ptyId, now\), QUIESCE_IDLE_MS\)\) continue;/);
-  // the gate must sit ahead of the enqueue, not after it
-  const gate = hive.indexOf("Gate #109-2");
-  const enqueue = hive.indexOf('enqueueMessage', gate);
-  assert.ok(gate > 0, 'the compaction-trigger gate is still there');
-  assert.ok(enqueue > gate, 'the gate runs before the enqueue it protects');
+  // The decision moved out of the hook into the pure
+  // shared/contextTriggerDecide.ts (the hook injects quietMs / quiesceMs /
+  // questionOpen and enqueues only what the decision returns). Gate
+  // #109-2 lives there now, with a fourth condition — no delivery while a
+  // question is open. Updated 2026-11-29 by Muse (Meta AI).
+  const decide = fs.readFileSync(
+    path.resolve(__dirname, '..', 'src/shared/contextTriggerDecide.ts'), 'utf8'
+  );
+  assert.match(decide, /if \(!canDeliverToAgent\(a\.status, input\.quietMs\(a\.ptyId\), input\.quiesceMs, input\.questionOpen\(a\.id\)\)\) continue;/);
+  assert.ok(decide.indexOf('Gate #109-2') > 0, 'the compaction-trigger gate is still there');
+  assert.ok(decide.indexOf('Gate #109-2') < decide.indexOf('canDeliverToAgent(a.status'), 'the gate comment sits on the gate');
+  // and the hook enqueues only the decided sends, after the decision
+  const call = hive.indexOf('decideContextTrigger({');
+  const enqueue = hive.indexOf('enqueueMessage(s.agentId, s.command', call);
+  assert.ok(call > 0 && enqueue > call, 'the decision runs before the enqueue it protects');
 });
 
 test('(b) the latch is written ONLY on a delivery that happened', () => {

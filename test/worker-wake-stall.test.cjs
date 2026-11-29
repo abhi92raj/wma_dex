@@ -168,11 +168,20 @@ test('a hook-only engine whose hooks show no turn since the mail landed is stall
   assert.equal(w.explain(f, NOW), null, 'SessionStart and an idle Notification are not turns');
   assert.deepEqual(w.decide([f], NOW), ['kevin']);
   assert.deepEqual(w.decide([f], NOW + WORKER_WAKE_COOLDOWN_MS), ['kevin'], 'retried every cooldown until it acts');
-  // A turn hook BEFORE the mail does not count either.
+  // A turn hook BEFORE the mail does not count as activity either — with
+  // one refinement the open-turn rule added later: a turn still OPEN when
+  // the mail landed (newest turn hook not a Stop, under
+  // WORKER_WAKE_OPEN_TURN_MS old) excuses the worker while it runs, since
+  // it may be inside one long step. Once that window lapses with no new
+  // hook, the stall rule applies again. Updated 2026-11-29 by Muse
+  // (Meta AI).
   const w2 = new WorkerWakeWatchdog();
   w2.noteSpawn('pty-kevin', NOW - 20 * 60_000);
   w2.noteHook('kevin', 'PostToolUse', undefined, mailAt - 1);
-  assert.equal(w2.explain(f, NOW), null);
+  assert.equal(w2.explain(f, NOW), 'mid-turn', 'the turn open at landing still excuses it');
+  const after = NOW + 6 * 60_000; // the pre-mail turn is now over 15 minutes old
+  assert.equal(w2.explain(f, after), null, 'past the open-turn window the pre-mail hook does not count');
+  assert.deepEqual(w2.decide([f], after), ['kevin']);
 });
 
 test('a turn hook after the mail is activity: the worker is working it, not stalled (no repeated nudging)', () => {
