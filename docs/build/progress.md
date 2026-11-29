@@ -34,6 +34,25 @@ Status values: Not started · In progress · Done (reported) · Done (verified) 
 | `npm run build:web` | Pass |
 | `npm run build:server` | Pass — `out/server/index.cjs` 1.4 MB; boots on a temp `MD_DATA_DIR` (`MD_NO_GOD=1`, port 3399), `/api/health` 200 `{"ok":true,"version":"0.6.0"}` |
 
+
+### Gate results — 2026-11-29 (Muse (Meta AI) sandbox run, Linux — signed QA run)
+
+Independent re-run from the GitHub ZIP of `main` @ 3733e60 (code @ acea8e6), Node 24.22.1, throwaway data dirs.
+Full detail and per-item marks: `qa-checklist.md` §0, §1, §16 and its sign-off section.
+
+| Gate | Result |
+|---|---|
+| `npm run typecheck` (node + web) | Pass (after the documented `.tools` Vite setup) |
+| `npm run typecheck:server` | Pass |
+| `npm run test:server` | Pass — 58/58, 0 skipped (production suite active after `build:web`) |
+| `test/ipc-coverage.test.cjs` | Pass |
+| `npm run test:baseline` | Linux: 812/898, 85 failing, 6 NEW — all six are Windows-only tests (win-cmd-shim, windows-command-fallback, Codex hook path-with-spaces, hive-runtime-path, agent-exit-signal e2e, git-diff symlink race); 18 baseline failures pass on Linux (symlinks). Not a regression finding; Windows revalidation still stands. |
+| `npm run build:web` / `build:server` | Pass — bundle boots under plain Node, `/api/health` 200 v0.6.0 |
+| Live §1 security checks (bundle) | Health 200 no token; config 401 no/wrong token; text/plain POST 415; evil Origin 403; evil Host 403; `MD_API_HOST=0.0.0.0` refuses to start; `.api-token`/`.secret-key` mode 600; config body carries only `has…` flags |
+| Live §16 packaging checks (bundle) | One port UI+API, no CORS headers; deep link 200; traversal 404 no leak; SIGINT clean stop, no orphans |
+
+Linux-only build note: `node-pty` ships no Linux prebuild, so it was compiled from source here; on Windows the shipped prebuild is used. This run partially covers **T5** (fresh-clone rehearsal — done on Linux from the ZIP, Windows clone rehearsal still open) and **T7** (steps 0–2 automated parts; the by-hand browser parts are still open). QA checklist now stands at 21 `[x]` + 1 `[!]` of 156, all from this signed run.
+
 ---
 
 ## 1a. To do (evaluated 2026-11-29)
