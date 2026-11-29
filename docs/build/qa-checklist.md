@@ -127,7 +127,7 @@ Test with at least one installed engine and one **missing** engine.
 | ✓ | Check | Expected | Step |
 |---|---|---|---|
 | [ ] | Send Michael a request from the UI | Reaches his inbox; he starts working | 3 |
-| [ ] | Michael delegates to another agent | Message appears in that agent's inbox; agent wakes | 3 |
+| [!] | Michael delegates to another agent | Message appears in that agent's inbox; agent wakes | 3 | — ✔ Muse (Meta AI), 2026-11-29, Linux sandbox run: server half proven live with a fake CLI on a throwaway hive — a spawn-request filed in the god queue was consumed and archived `.done`, the worker registered (`worker-qa-orch-1`, role temp), its process started, the objective was delivered to its inbox from `god` with the [TEMP JOB] framing, `workers:list` tracked it live, and `workers:stop` tore it down and archived it. Still open: Michael himself delegating from the UI with a real engine
 | [ ] | Agent replies | Reply delivered back; shown in messages | 3 |
 | [ ] | Message to an unknown / archived agent | Handled gracefully (bounced, logged) | 3 |
 | [ ] | Hive folder `git log` | Commits created by the app only | 3 |
@@ -285,7 +285,7 @@ Test with at least one installed engine and one **missing** engine.
 - **Tester:** Muse (Meta AI), Muse's Linux sandbox. Signed so this run can be told apart from the Windows build-machine runs and revalidated.
 - **Build:** wma_dex `main` @ 3733e60 (application code @ acea8e6), version 0.6.0, Node 24.22.1.
 - **What was run:** §0 all five gates; §1 eleven items (live checks against the production bundle `out/server/index.cjs` on a throwaway `MD_DATA_DIR`, plus the Step 1 security suite inside `test:server`); §16 all six items.
-- **Result:** 25 items marked `[x]`, 2 marked `[!]` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
+- **Result:** 25 items marked `[x]`, 3 marked `[!] (partial: automated/server half proven, UI or Windows half open)` (`test:focused` — platform differences only, see its note). Every other item is still `[ ]`: most need a real browser, the Electron GUI, a real engine CLI, or Windows — none of those exist in this sandbox, so they were not marked.
 - **Gate summary:** typecheck exit 0 · typecheck:server exit 0 · test:server 58/58 · ipc-coverage pass · test:baseline (Linux) 812/898, 85 failing, 6 new — all Windows-only tests.
 - **Revalidation:** on Windows, re-run §0 and §1 by hand (progress.md T7/T9) and confirm or correct each Muse mark; the marks carry the date and environment so they can be found with a text search for `Muse (Meta AI), 2026-11-29`.
 
