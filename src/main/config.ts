@@ -601,7 +601,12 @@ const DEFAULTS: HarnessConfig = {
   slackTriage: undefined,
   responder: undefined,
   webhookResponder: undefined,
-  seasonalTheme: undefined,
+  // 'none', not undefined (QC, Muse (Meta AI), 2026-11-29): an undefined
+  // default is dropped by JSON serialization, so the parameter was absent
+  // from every served config until a theme was first picked. Every
+  // consumer reads it through normalizeSeason(), where 'none' and
+  // undefined mean the same thing (General).
+  seasonalTheme: 'none',
   realtimeVoiceEnabled: false,
   realtimeIdleDisconnectMs: 180_000,
   webhookEnabled: false,
